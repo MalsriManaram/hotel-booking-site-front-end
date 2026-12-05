@@ -20,7 +20,6 @@ import FaqPage from "./pages/faq.page";
 import SignInPage from "./pages/sign-in.page";
 import SignUpPage from "./pages/sign-up.page";
 import HotelPage from "./pages/hotel.page";
-import CreateHotelPage from "./pages/create-hotel.page";
 import AdminDashboardPage from "./pages/admin-dashboard.page";
 import AccountPage from "./pages/account-page";
 import ContactUs from "./pages/contact-us.page";
@@ -43,7 +42,7 @@ function ScrollToTop() {
 
 function NotFoundPage() {
   return (
-    <main className="min-h-[65vh] flex flex-col items-center justify-center text-center px-4 space-y-4">
+    <main className="flex flex-col items-center justify-center text-center px-4 space-y-4">
       <span className="text-xs font-mono uppercase tracking-widest text-amber-600 font-semibold">
         404 — Page Not Found
       </span>
@@ -94,7 +93,6 @@ const App = () => {
                 </Route>
 
                 <Route element={<AdminProtectedLayout />}>
-                  <Route path="/hotels/create" element={<CreateHotelPage />} />
                   <Route path="/admin" element={<AdminDashboardPage />} />
                 </Route>
 

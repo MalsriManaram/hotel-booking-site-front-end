@@ -24,9 +24,6 @@ const Footer = () => {
             <Link to="/admin" className="hover:text-white transition-colors">
               Dashboard
             </Link>
-            <Link to="/hotels/create" className="hover:text-white transition-colors">
-              Add Hotel
-            </Link>
           </div>
         </div>
       </footer>
