@@ -42,7 +42,7 @@ function ScrollToTop() {
 
 function NotFoundPage() {
   return (
-    <main className="flex flex-col items-center justify-center text-center px-4 space-y-4">
+    <main className="min-h-[100vh] flex flex-col items-center justify-center text-center px-4 space-y-4">
       <span className="text-xs font-mono uppercase tracking-widest text-amber-600 font-semibold">
         404 — Page Not Found
       </span>
