@@ -22,6 +22,7 @@ import {
   AdminOffersManager,
   AdminDestinationsManager,
   AdminFaqsManager,
+  AdminHotelManager
 } from "@/components/admin/AdminContentManagers";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,9 @@ const AdminDashboardPage = () => {
 
 
   const { data: stats } = useGetAdminStatsQuery();
+  const { data: hotelsData = [] } = useGetHotelsQuery();
+  const hotels = Array.isArray(hotelsData) ? hotelsData : hotelsData?.hotels || [];
+
   const { data: bookingsData, isLoading: loadingBookings } =
     useGetAllBookingsQuery();
   const { data: contactsData, isLoading: loadingContacts } =
