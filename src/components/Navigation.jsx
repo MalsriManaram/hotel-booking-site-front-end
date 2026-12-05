@@ -23,7 +23,6 @@ const NAV_LINKS = [
 
 const ADMIN_LINKS = [
   { to: "/admin", label: "Dashboard" },
-  { to: "/hotels/create", label: "Add Hotel" },
 ];
 
 function Navigation() {

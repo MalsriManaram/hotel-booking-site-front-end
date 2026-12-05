@@ -93,7 +93,9 @@ export function AdminHotelManager() {
 
   const { formatPrice } = useCurrency();
   const [deleteHotel] = useDeleteHotelMutation();
-  const { data: hotels = [], isLoading: loadingHotels } = useGetHotelsQuery();
+  const { data: hotelsData = [], isLoading: loadingHotels } = useGetHotelsQuery();
+
+  const hotels = Array.isArray(hotelsData) ? hotelsData : hotelsData?.hotels || [];
 
   const handleDeleteHotel = async (id, name) => {
     try {
