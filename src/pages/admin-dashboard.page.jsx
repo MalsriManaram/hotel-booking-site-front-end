@@ -1,22 +1,15 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { toast } from "sonner";
 import {
   Building2,
   CalendarCheck2,
   DollarSign,
-  Edit3,
-  Eye,
   Mail,
   MessageCircle,
-  Plus,
-  RefreshCw,
-  Trash2,
 } from "lucide-react";
 import {
   useGetAdminStatsQuery,
   useGetHotelsQuery,
-  useDeleteHotelMutation,
   useSyncEmbeddingsMutation,
   useGetAllBookingsQuery,
   useUpdateBookingStatusAdminMutation,
@@ -24,7 +17,7 @@ import {
   useUpdateContactStatusMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
-import CreateHotelForm from "@/components/CreateHotelForm";
+
 import {
   AdminOffersManager,
   AdminDestinationsManager,
@@ -33,24 +26,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from "@/components/ui/alert-dialog";
+
 import {
   Select,
   SelectContent,
@@ -62,42 +38,32 @@ import {
 const AdminDashboardPage = () => {
   const { formatPrice } = useCurrency();
   const [activeTab, setActiveTab] = useState("overview");
-  const [hotelFilter, setHotelFilter] = useState("");
   const [bookingFilter, setBookingFilter] = useState("ALL");
-  const [editingHotel, setEditingHotel] = useState(null);
+
 
   const { data: stats } = useGetAdminStatsQuery();
-  const { data: hotels = [], isLoading: loadingHotels } = useGetHotelsQuery();
   const { data: bookingsData, isLoading: loadingBookings } =
     useGetAllBookingsQuery();
   const { data: contactsData, isLoading: loadingContacts } =
     useGetAllContactsQuery();
 
-  const [deleteHotel] = useDeleteHotelMutation();
-  const [syncEmbeddings, { isLoading: isSyncing }] = useSyncEmbeddingsMutation();
+
+  // const [syncEmbeddings, { isLoading: isSyncing }] = useSyncEmbeddingsMutation();
   const [updateBookingStatus] = useUpdateBookingStatusAdminMutation();
   const [updateContactStatus] = useUpdateContactStatusMutation();
 
   const bookings = bookingsData?.bookings || [];
   const contacts = contactsData?.contacts || [];
 
-  const handleSyncVectors = async () => {
-    try {
-      const res = await syncEmbeddings().unwrap();
-      toast.success(res.message || "AI embeddings synced!");
-    } catch (err) {
-      toast.error(err?.data?.message || "Failed to sync embeddings");
-    }
-  };
+  // const handleSyncVectors = async () => {
+  //   try {
+  //     const res = await syncEmbeddings().unwrap();
+  //     toast.success(res.message || "AI embeddings synced!");
+  //   } catch (err) {
+  //     toast.error(err?.data?.message || "Failed to sync embeddings");
+  //   }
+  // };
 
-  const handleDeleteHotel = async (id, name) => {
-    try {
-      await deleteHotel(id).unwrap();
-      toast.success(`Deleted ${name}`);
-    } catch {
-      toast.error("Failed to delete hotel");
-    }
-  };
 
   const handleBookingChange = async (id, patch) => {
     try {
@@ -117,12 +83,6 @@ const AdminDashboardPage = () => {
       toast.error("Failed to update inquiry");
     }
   };
-
-  const filteredHotels = hotels.filter(
-    (h) =>
-      h.name?.toLowerCase().includes(hotelFilter.toLowerCase()) ||
-      h.location?.toLowerCase().includes(hotelFilter.toLowerCase())
-  );
 
   const filteredBookings = bookings.filter((b) => {
     if (bookingFilter === "ALL") return true;
@@ -146,7 +106,7 @@ const AdminDashboardPage = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
+          {/* <Button
             variant="outline"
             onClick={handleSyncVectors}
             disabled={isSyncing}
@@ -156,12 +116,12 @@ const AdminDashboardPage = () => {
               className={`h-4 w-4 ${isSyncing ? "animate-spin" : ""}`}
             />
             {isSyncing ? "Syncing..." : "Re-Sync AI Vectors"}
-          </Button>
-          <Button asChild className="gap-2">
+          </Button> */}
+          {/* <Button asChild className="gap-2">
             <Link to="/hotels/create">
               <Plus className="h-4 w-4" /> Add New Hotel
             </Link>
-          </Button>
+          </Button> */}
         </div>
       </div>
 
@@ -397,106 +357,7 @@ const AdminDashboardPage = () => {
 
       {/* TAB 2: Hotels Management */}
       {activeTab === "hotels" && (
-        <div className="space-y-4">
-          <Input
-            value={hotelFilter}
-            onChange={(e) => setHotelFilter(e.target.value)}
-            placeholder="Search hotels by name or destination..."
-            className="max-w-md"
-          />
-
-          {loadingHotels ? (
-            <p className="text-sm text-muted-foreground">Loading properties...</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredHotels.map((hotel) => (
-                <Card key={hotel._id} className="rounded-2xl overflow-hidden">
-                  <CardContent className="p-4 flex gap-4 items-center">
-                    <img
-                      src={hotel.image}
-                      alt={hotel.name}
-                      className="w-24 h-24 rounded-xl object-cover shrink-0"
-                    />
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <h3 className="font-bold text-base truncate">
-                        {hotel.name}
-                      </h3>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {hotel.location}
-                      </p>
-                      <p className="text-sm font-semibold">
-                        {formatPrice(hotel.price)} / night •{" "}
-                        {hotel.rating || "New"}★
-                      </p>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <Button size="sm" variant="ghost" asChild className="gap-1">
-                        <Link to={`/hotels/${hotel._id}`}>
-                          <Eye className="h-3.5 w-3.5" /> Preview
-                        </Link>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditingHotel(hotel)}
-                        className="gap-1"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" /> Edit
-                      </Button>
-
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button size="sm" variant="destructive" className="gap-1">
-                            <Trash2 className="h-3.5 w-3.5" /> Delete
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>
-                              Delete {hotel.name}?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This permanently removes the hotel listing and its AI search vector.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() =>
-                                handleDeleteHotel(hotel._id, hotel.name)
-                              }
-                            >
-                              Delete Hotel
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-
-          {/* Edit Property Modal */}
-          <Dialog
-            open={Boolean(editingHotel)}
-            onOpenChange={(open) => !open && setEditingHotel(null)}
-          >
-            <DialogContent className="max-w-4xl w-11/12 max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Edit Property — {editingHotel?.name}</DialogTitle>
-              </DialogHeader>
-              {editingHotel && (
-                <CreateHotelForm
-                  initialData={editingHotel}
-                  onSuccess={() => setEditingHotel(null)}
-                />
-              )}
-            </DialogContent>
-          </Dialog>
-        </div>
+        <AdminHotelManager />
       )}
 
       {/* TAB 3: Offers & Promo Codes */}

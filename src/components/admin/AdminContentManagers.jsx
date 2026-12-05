@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Edit3, Plus, Trash2 } from "lucide-react";
+import { Edit3, Plus, Trash2, Eye } from "lucide-react";
 import {
   useGetAdminOffersQuery,
   useCreateOfferMutation,
@@ -14,7 +14,13 @@ import {
   useCreateFaqMutation,
   useUpdateFaqMutation,
   useDeleteFaqMutation,
+  useGetHotelsQuery,
+  useDeleteHotelMutation,
 } from "@/lib/api";
+import { formatPrice } from "@/lib/utils";
+import CreateHotelForm from "@/components/CreateHotelForm";
+import { Link } from "react-router-dom";
+
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -77,7 +83,165 @@ function compressImage(file, maxWidth = 1100, quality = 0.8) {
 }
 
 /* ===========================
-   1. ADMIN OFFERS MANAGER
+   1. ADMIN HOTELS MANAGER
+=========================== */
+export function AdminHotelManager() {
+
+  const [creatingHotel, setCreatingHotel] = useState(false);
+  const [hotelFilter, setHotelFilter] = useState("");
+  const [editingHotel, setEditingHotel] = useState(null);
+
+  const [deleteHotel] = useDeleteHotelMutation();
+  const { data: hotels = [], isLoading: loadingHotels } = useGetHotelsQuery();
+
+  const handleDeleteHotel = async (id, name) => {
+    try {
+      await deleteHotel(id).unwrap();
+      toast.success(`Deleted ${name}`);
+    } catch {
+      toast.error("Failed to delete hotel");
+    }
+  };
+
+  const filteredHotels = hotels.filter(
+    (h) =>
+      h.name?.toLowerCase().includes(hotelFilter.toLowerCase()) ||
+      h.location?.toLowerCase().includes(hotelFilter.toLowerCase())
+  );
+
+  return (
+          <div className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <p className="text-sm text-muted-foreground">
+                  Hotels are the core of the hotel booking system.
+                </p>
+                <Button onClick={() => setCreatingHotel(true)} className="gap-1.5 shrink-0">
+                  <Plus className="h-4 w-4" /> New Hotel
+                </Button>
+              </div>
+
+              <Input
+                value={hotelFilter}
+                onChange={(e) => setHotelFilter(e.target.value)}
+                placeholder="Search hotels by name or destination..."
+                className="max-w-md"
+              />
+
+            {loadingHotels ? (
+              <p className="text-sm text-muted-foreground">Loading Hotels...</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredHotels.map((hotel) => (
+                  <Card key={hotel._id} className="rounded-2xl overflow-hidden">
+                    <CardContent className="p-4 flex gap-4 items-center">
+                      <img
+                        src={hotel.image}
+                        alt={hotel.name}
+                        className="w-24 h-24 rounded-xl object-cover shrink-0"
+                      />
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <h3 className="font-bold text-base truncate">
+                          {hotel.name}
+                        </h3>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {hotel.location}
+                        </p>
+                        <p className="text-sm font-semibold">
+                          {formatPrice(hotel.price)} / night •{" "}
+                          {hotel.rating || "New"}★
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <Button size="sm" variant="ghost" asChild className="gap-1">
+                          <Link to={`/hotels/${hotel._id}`}>
+                            <Eye className="h-3.5 w-3.5" /> Preview
+                          </Link>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditingHotel(hotel)}
+                          className="gap-1"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" /> Edit
+                        </Button>
+
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button size="sm" variant="destructive" className="gap-1">
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>
+                                Delete {hotel.name}?
+                              </AlertDialogTitle>
+                              <AlertDialogDescription>
+                                This permanently removes the hotel listing and its AI search vector.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() =>
+                                  handleDeleteHotel(hotel._id, hotel.name)
+                                }
+                              >
+                                Delete Hotel
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {/* Create Property Modal */}
+            <Dialog
+              open={creatingHotel}
+              onOpenChange={setCreatingHotel}
+            >
+              <DialogContent className="max-w-4xl w-11/12 max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Create Property </DialogTitle>
+                </DialogHeader>
+                {creatingHotel && (
+                  <CreateHotelForm
+                    onSuccess={() => setCreatingHotel(false)}
+                  />
+                )}
+              </DialogContent>
+            </Dialog>
+
+
+            {/* Edit Property Modal */}
+            <Dialog
+              open={Boolean(editingHotel)}
+              onOpenChange={(open) => !open && setEditingHotel(null)}
+            >
+              <DialogContent className="max-w-4xl w-11/12 max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Edit Property — {editingHotel?.name}</DialogTitle>
+                </DialogHeader>
+                {editingHotel && (
+                  <CreateHotelForm
+                    initialData={editingHotel}
+                    onSuccess={() => setEditingHotel(null)}
+                  />
+                )}
+              </DialogContent>
+            </Dialog>
+        </div>
+  )
+}
+
+/* ===========================
+   2. ADMIN OFFERS MANAGER
 =========================== */
 export function AdminOffersManager() {
   const { data, isLoading } = useGetAdminOffersQuery();
@@ -468,7 +632,7 @@ export function AdminOffersManager() {
 }
 
 /* ===========================
-   2. ADMIN DESTINATIONS MANAGER
+   3. ADMIN DESTINATIONS MANAGER
 =========================== */
 export function AdminDestinationsManager() {
   const { data, isLoading } = useGetAdminDestinationsQuery();
@@ -834,7 +998,7 @@ export function AdminDestinationsManager() {
 }
 
 /* ===========================
-   3. ADMIN FAQS MANAGER
+   4. ADMIN FAQS MANAGER
 =========================== */
 export function AdminFaqsManager() {
   const { data, isLoading } = useGetAdminFaqsQuery();
