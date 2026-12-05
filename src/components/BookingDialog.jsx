@@ -9,6 +9,7 @@ import {
   useCreateBookingMutation,
   useGetHotelAvailabilityQuery,
   useValidatePromoMutation,
+  useGetOffersQuery,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { useUser } from "@clerk/clerk-react";
@@ -103,6 +104,8 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
   const { data: availability } = useGetHotelAvailabilityQuery(hotelId, {
     skip: !hotelId,
   });
+  const { data: offersData } = useGetOffersQuery();
+  const activeOffers = offersData?.offers || [];
 
   const roomTypes = useMemo(() => {
     if (availability?.roomTypes?.length) return availability.roomTypes;
@@ -372,15 +375,28 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                   </span>
                 </div>
 
-                {/* Promo Codes Hint */}
-                <div className="w-full rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1">
-                  <p className="font-semibold flex items-center gap-1">
-                    <Tag className="h-3.5 w-3.5" /> Available Promo Codes:
-                  </p>
-                  <p>• <strong>STAYLUX10</strong> — 10% off any stay</p>
-                  <p>• <strong>WELCOME15</strong> — 15% off Deluxe/Suite</p>
-                  <p>• <strong>LUXURY20</strong> — 20% off 4+ nights</p>
-                </div>
+                {/* Live Promo Codes Hint */}
+                {activeOffers.length > 0 && (
+                  <div className="w-full rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
+                    <p className="font-semibold flex items-center gap-1">
+                      <Tag className="h-3.5 w-3.5" /> Tap a Promo Code to Fill:
+                    </p>
+                    {activeOffers.slice(0, 4).map((o) => (
+                      <button
+                        key={o._id || o.code}
+                        type="button"
+                        onClick={() => setPromoInput(o.code)}
+                        className="block w-full text-left hover:underline"
+                      >
+                        • <strong>{o.code}</strong> — {o.discountPercent}% off
+                        {o.minNights > 1 ? ` (${o.minNights}+ nights)` : ""}
+                        {o.allowedRoomTypes?.length
+                          ? ` (${o.allowedRoomTypes.join("/")})`
+                          : ""}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

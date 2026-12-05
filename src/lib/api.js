@@ -29,6 +29,9 @@ export const api = createApi({
     "Wishlist",
     "Contacts",
     "AdminStats",
+    "Offers",
+    "Faqs",
+    "Destinations",
   ],
   endpoints: (builder) => ({
     getHotels: builder.query({
@@ -242,6 +245,105 @@ export const api = createApi({
       }),
       invalidatesTags: ["Contacts", "AdminStats"],
     }),
+
+    // Offers & Promo Codes
+    getOffers: builder.query({
+      query: () => "offers",
+      providesTags: ["Offers"],
+    }),
+    getAdminOffers: builder.query({
+      query: () => "offers/admin",
+      providesTags: ["Offers"],
+    }),
+    createOffer: builder.mutation({
+      query: (body) => ({
+        url: "offers",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Offers"],
+    }),
+    updateOffer: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `offers/${id}`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Offers"],
+    }),
+    deleteOffer: builder.mutation({
+      query: (id) => ({
+        url: `offers/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Offers"],
+    }),
+
+    // FAQs
+    getFaqs: builder.query({
+      query: () => "faqs",
+      providesTags: ["Faqs"],
+    }),
+    getAdminFaqs: builder.query({
+      query: () => "faqs/admin",
+      providesTags: ["Faqs"],
+    }),
+    createFaq: builder.mutation({
+      query: (body) => ({
+        url: "faqs",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Faqs"],
+    }),
+    updateFaq: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `faqs/${id}`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Faqs"],
+    }),
+    deleteFaq: builder.mutation({
+      query: (id) => ({
+        url: `faqs/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Faqs"],
+    }),
+
+    // Destinations
+    getDestinations: builder.query({
+      query: () => "destinations",
+      providesTags: ["Destinations"],
+    }),
+    getAdminDestinations: builder.query({
+      query: () => "destinations/admin",
+      providesTags: ["Destinations"],
+    }),
+    createDestination: builder.mutation({
+      query: (body) => ({
+        url: "destinations",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Destinations"],
+    }),
+    updateDestination: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `destinations/${id}`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Destinations"],
+    }),
+    deleteDestination: builder.mutation({
+      query: (id) => ({
+        url: `destinations/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Destinations"],
+    }),
   }),
 });
 
@@ -272,4 +374,19 @@ export const {
   useCreateContactMutation,
   useGetAllContactsQuery,
   useUpdateContactStatusMutation,
+  useGetOffersQuery,
+  useGetAdminOffersQuery,
+  useCreateOfferMutation,
+  useUpdateOfferMutation,
+  useDeleteOfferMutation,
+  useGetFaqsQuery,
+  useGetAdminFaqsQuery,
+  useCreateFaqMutation,
+  useUpdateFaqMutation,
+  useDeleteFaqMutation,
+  useGetDestinationsQuery,
+  useGetAdminDestinationsQuery,
+  useCreateDestinationMutation,
+  useUpdateDestinationMutation,
+  useDeleteDestinationMutation,
 } = api;

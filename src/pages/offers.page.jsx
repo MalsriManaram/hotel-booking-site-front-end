@@ -3,36 +3,17 @@ import { Link } from "react-router";
 import { motion } from "framer-motion";
 import { Award, Check, Copy, Gift, Sparkles, Tag } from "lucide-react";
 import { toast } from "sonner";
+import { useGetOffersQuery } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 
-const PROMO_VOUCHERS = [
-  {
-    code: "STAYLUX10",
-    discount: "10% OFF",
-    title: "Signature Welcome Privilege",
-    subtitle: "Valid on any room category across all global properties",
-    condition: "No minimum nights • Instant checkout redemption",
-    accent: "from-neutral-950 to-neutral-900 text-white border-amber-400/40",
-  },
-  {
-    code: "WELCOME15",
-    discount: "15% OFF",
-    title: "Suite & Deluxe Upgrade Offer",
-    subtitle: "Elevate your stay in Deluxe Panoramic Rooms & Executive Suites",
-    condition: "Applies to Deluxe & Suite room categories",
-    accent: "from-amber-500 to-amber-600 text-neutral-950 border-amber-700/30",
-  },
-  {
-    code: "LUXURY20",
-    discount: "20% OFF",
-    title: "Extended Stay Sanctuary",
-    subtitle: "Unwind longer with 20% savings on 4+ consecutive nights",
-    condition: "Minimum 4-night stay • Any room category",
-    accent: "from-neutral-900 to-stone-800 text-white border-amber-400/30",
-  },
-];
+const THEME_STYLES = {
+  obsidian: "from-neutral-950 to-neutral-900 text-white border-amber-400/40",
+  gold: "from-amber-500 to-amber-600 text-neutral-950 border-amber-700/30",
+  charcoal: "from-neutral-900 to-stone-800 text-white border-amber-400/30",
+};
 
 const CURATED_PACKAGES = [
   {
@@ -90,14 +71,40 @@ const LOYALTY_TIERS = [
   },
 ];
 
+function formatOfferCondition(offer) {
+  const parts = [];
+  if (offer.minNights && offer.minNights > 1) {
+    parts.push(`Minimum ${offer.minNights}-night stay`);
+  } else {
+    parts.push("No minimum nights");
+  }
+  if (offer.allowedRoomTypes?.length > 0) {
+    parts.push(
+      `${offer.allowedRoomTypes
+        .map((r) => r.charAt(0).toUpperCase() + r.slice(1))
+        .join(" & ")} rooms`
+    );
+  } else {
+    parts.push("Any room category");
+  }
+  if (offer.validUntil) {
+    parts.push(`Valid until ${new Date(offer.validUntil).toLocaleDateString()}`);
+  }
+  return parts.join(" • ");
+}
+
 const OffersPage = () => {
   const [copiedCode, setCopiedCode] = useState("");
+  const { data, isLoading } = useGetOffersQuery();
+  const offers = data?.offers || [];
 
   const handleCopy = async (code) => {
     try {
       await navigator.clipboard.writeText(code);
       setCopiedCode(code);
-      toast.success(`Copied promo code ${code}! Apply it inside any Booking Dialog.`);
+      toast.success(
+        `Copied promo code ${code}! Apply it inside any Booking Dialog.`
+      );
       setTimeout(() => setCopiedCode(""), 3000);
     } catch {
       toast.info(`Use promo code: ${code}`);
@@ -106,7 +113,6 @@ const OffersPage = () => {
 
   return (
     <main className="min-h-screen pb-16">
-      {/* Header */}
       <section className="bg-neutral-950 text-white py-16 px-4 md:px-8 border-b border-amber-500/20">
         <div className="max-w-7xl mx-auto space-y-4">
           <span className="text-xs uppercase tracking-[0.22em] text-amber-400 font-semibold flex items-center gap-2">
@@ -123,7 +129,6 @@ const OffersPage = () => {
       </section>
 
       <div className="max-w-7xl mx-auto px-4 md:px-8 pt-10 space-y-14">
-        {/* Boarding-Pass Style Promo Vouchers */}
         <section className="space-y-5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-3xl font-bold flex items-center gap-2">
@@ -131,91 +136,109 @@ const OffersPage = () => {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {PROMO_VOUCHERS.map((v, idx) => {
-              const isCopied = copiedCode === v.code;
-              const isLight = v.code === "WELCOME15";
+          {isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[...Array(3)].map((_, i) => (
+                <Skeleton key={i} className="h-64 w-full rounded-3xl" />
+              ))}
+            </div>
+          ) : offers.length === 0 ? (
+            <Card className="rounded-3xl p-10 text-center bg-white border-dashed">
+              <p className="text-neutral-600 font-medium">
+                No active promo codes right now—check back soon for seasonal privileges!
+              </p>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {offers.map((v, idx) => {
+                const isCopied = copiedCode === v.code;
+                const isLight = v.theme === "gold";
+                const accentClass =
+                  THEME_STYLES[v.theme] || THEME_STYLES.obsidian;
 
-              return (
-                <motion.div
-                  key={v.code}
-                  initial={{ opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: idx * 0.08 }}
-                >
-                  <div
-                    className={`rounded-3xl bg-gradient-to-br ${v.accent} border p-6 shadow-lg h-full flex flex-col justify-between space-y-6 relative overflow-hidden`}
+                return (
+                  <motion.div
+                    key={v._id || v.code}
+                    initial={{ opacity: 0, y: 18 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.4, delay: idx * 0.06 }}
                   >
-                    <div className="space-y-2">
-                      <span
-                        className={`inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full ${
-                          isLight
-                            ? "bg-neutral-950 text-amber-400"
-                            : "bg-amber-400 text-neutral-950"
-                        }`}
-                      >
-                        {v.discount}
-                      </span>
-                      <h3 className="font-display text-2xl font-bold pt-1">
-                        {v.title}
-                      </h3>
-                      <p
-                        className={`text-sm leading-relaxed ${
-                          isLight ? "text-neutral-900" : "text-neutral-300"
-                        }`}
-                      >
-                        {v.subtitle}
-                      </p>
-                    </div>
-
-                    <div className="space-y-3 pt-4 border-t border-dashed border-current/20">
-                      <p
-                        className={`text-xs ${
-                          isLight ? "text-neutral-800" : "text-neutral-400"
-                        }`}
-                      >
-                        {v.condition}
-                      </p>
-
-                      <div className="flex items-center justify-between gap-2 bg-black/15 backdrop-blur-xs rounded-xl px-3.5 py-2.5">
-                        <span className="font-mono font-bold tracking-wider text-sm">
-                          {v.code}
-                        </span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => handleCopy(v.code)}
-                          className={
+                    <div
+                      className={`rounded-3xl bg-gradient-to-br ${accentClass} border p-6 shadow-lg h-full flex flex-col justify-between space-y-6 relative overflow-hidden`}
+                    >
+                      <div className="space-y-2">
+                        <span
+                          className={`inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full ${
                             isLight
-                              ? "bg-neutral-950 hover:bg-neutral-800 text-white gap-1.5 h-8"
-                              : "bg-white hover:bg-neutral-100 text-neutral-950 gap-1.5 h-8 font-semibold"
-                          }
+                              ? "bg-neutral-950 text-amber-400"
+                              : "bg-amber-400 text-neutral-950"
+                          }`}
                         >
-                          {isCopied ? (
-                            <>
-                              <Check className="h-3.5 w-3.5 text-emerald-600" />
-                              Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              Copy Code
-                            </>
-                          )}
-                        </Button>
+                          {v.discountPercent}% OFF
+                        </span>
+                        <h3 className="font-display text-2xl font-bold pt-1">
+                          {v.title}
+                        </h3>
+                        {v.subtitle && (
+                          <p
+                            className={`text-sm leading-relaxed ${
+                              isLight ? "text-neutral-900" : "text-neutral-300"
+                            }`}
+                          >
+                            {v.subtitle}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-3 pt-4 border-t border-dashed border-current/20">
+                        <p
+                          className={`text-xs ${
+                            isLight ? "text-neutral-800" : "text-neutral-400"
+                          }`}
+                        >
+                          {formatOfferCondition(v)}
+                        </p>
+
+                        <div className="flex items-center justify-between gap-2 bg-black/15 backdrop-blur-xs rounded-xl px-3.5 py-2.5">
+                          <span className="font-mono font-bold tracking-wider text-sm">
+                            {v.code}
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleCopy(v.code)}
+                            className={
+                              isLight
+                                ? "bg-neutral-950 hover:bg-neutral-800 text-white gap-1.5 h-8"
+                                : "bg-white hover:bg-neutral-100 text-neutral-950 gap-1.5 h-8 font-semibold"
+                            }
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                Copy Code
+                              </>
+                            )}
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        {/* Curated Experience Packages */}
         <section className="space-y-5">
           <h2 className="font-display text-3xl font-bold flex items-center gap-2">
-            <Sparkles className="h-6 w-6 text-amber-600" /> Curated Stay Experiences
+            <Sparkles className="h-6 w-6 text-amber-600" /> Curated Stay
+            Experiences
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {CURATED_PACKAGES.map((pkg) => (
@@ -225,7 +248,10 @@ const OffersPage = () => {
               >
                 <CardContent className="p-6 flex-1 flex flex-col justify-between space-y-5">
                   <div className="space-y-3">
-                    <Badge variant="secondary" className="bg-amber-50 text-amber-900 border border-amber-200">
+                    <Badge
+                      variant="secondary"
+                      className="bg-amber-50 text-amber-900 border border-amber-200"
+                    >
                       {pkg.tag}
                     </Badge>
                     <h3 className="font-display text-2xl font-bold">
@@ -250,7 +276,6 @@ const OffersPage = () => {
           </div>
         </section>
 
-        {/* StayLux Loyalty Program Overview */}
         <section className="rounded-3xl bg-white border border-neutral-200 p-8 md:p-10 space-y-6 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -258,10 +283,14 @@ const OffersPage = () => {
                 Earn 10 Points Per $1 USD Reserved
               </span>
               <h2 className="font-display text-3xl font-bold mt-1 flex items-center gap-2">
-                <Award className="h-6 w-6 text-amber-600" /> StayLux Loyalty Tiers
+                <Award className="h-6 w-6 text-amber-600" /> StayLux Loyalty
+                Tiers
               </h2>
             </div>
-            <Button asChild className="bg-neutral-950 hover:bg-neutral-800 text-white">
+            <Button
+              asChild
+              className="bg-neutral-950 hover:bg-neutral-800 text-white"
+            >
               <Link to="/account">Check My Tier & Points</Link>
             </Button>
           </div>

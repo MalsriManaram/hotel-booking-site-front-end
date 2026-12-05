@@ -25,6 +25,11 @@ import {
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import CreateHotelForm from "@/components/CreateHotelForm";
+import {
+  AdminOffersManager,
+  AdminDestinationsManager,
+  AdminFaqsManager,
+} from "@/components/admin/AdminContentManagers";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -233,9 +238,12 @@ const AdminDashboardPage = () => {
       {/* Section Tabs */}
       <div className="flex flex-wrap gap-2 border-b pb-3">
         {[
-          { id: "overview", label: `Reservations & WhatsApp Orders (${bookings.length})` },
+          { id: "overview", label: `Reservations (${bookings.length})` },
           { id: "hotels", label: `Properties (${hotels.length})` },
-          { id: "contacts", label: `Contact Inquiries (${contacts.length})` },
+          { id: "offers", label: "Offers & Promos" },
+          { id: "destinations", label: "Destinations" },
+          { id: "faqs", label: "FAQs" },
+          { id: "contacts", label: `Inquiries (${contacts.length})` },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -491,7 +499,16 @@ const AdminDashboardPage = () => {
         </div>
       )}
 
-      {/* TAB 3: Customer Contact Inquiries */}
+      {/* TAB 3: Offers & Promo Codes */}
+      {activeTab === "offers" && <AdminOffersManager />}
+
+      {/* TAB 4: Destinations */}
+      {activeTab === "destinations" && <AdminDestinationsManager />}
+
+      {/* TAB 5: FAQs */}
+      {activeTab === "faqs" && <AdminFaqsManager />}
+
+      {/* TAB 6: Customer Contact Inquiries */}
       {activeTab === "contacts" && (
         <div className="space-y-3">
           {loadingContacts ? (

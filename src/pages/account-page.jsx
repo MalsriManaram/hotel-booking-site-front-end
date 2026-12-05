@@ -12,6 +12,7 @@ import HotelCard from "@/components/HotelCard";
 import {
   useGetWishlistQuery,
   useGetBookingsbyUserIdQuery,
+  useGetOffersQuery,
 } from "@/lib/api";
 
 const AccountPage = () => {
@@ -25,6 +26,8 @@ const AccountPage = () => {
   const { data: bookingData } = useGetBookingsbyUserIdQuery(user?.id, {
     skip: !user?.id,
   });
+  const { data: offersData } = useGetOffersQuery();
+  const activeOffers = offersData?.offers || [];
 
   const savedHotels = wishlistData?.hotels || [];
   const bookings = bookingData?.bookings || [];
@@ -224,24 +227,24 @@ const AccountPage = () => {
                   Apply these codes inside any hotel Booking Dialog:
                 </p>
                 <div className="space-y-2 text-sm">
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center">
-                    <span>
-                      <strong>STAYLUX10</strong> — 10% off any room
-                    </span>
-                    <Badge variant="secondary">Active</Badge>
-                  </div>
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center">
-                    <span>
-                      <strong>WELCOME15</strong> — 15% off Deluxe & Suite
-                    </span>
-                    <Badge variant="secondary">Active</Badge>
-                  </div>
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center">
-                    <span>
-                      <strong>LUXURY20</strong> — 20% off 4+ night stays
-                    </span>
-                    <Badge variant="secondary">Active</Badge>
-                  </div>
+                  {activeOffers.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      No active promo codes right now.
+                    </p>
+                  ) : (
+                    activeOffers.map((offer) => (
+                      <div
+                        key={offer._id || offer.code}
+                        className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex justify-between items-center gap-2"
+                      >
+                        <span>
+                          <strong>{offer.code}</strong> — {offer.discountPercent}% off{" "}
+                          {offer.title ? `(${offer.title})` : ""}
+                        </span>
+                        <Badge variant="secondary">Active</Badge>
+                      </div>
+                    ))
+                  )}
                 </div>
               </CardContent>
             </Card>
