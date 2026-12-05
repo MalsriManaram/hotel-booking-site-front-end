@@ -103,7 +103,8 @@ export function AdminHotelManager() {
     }
   };
 
-  const filteredHotels = hotels.filter(
+  const hotelList = Array.isArray(hotels) ? hotels : hotels?.hotels || [];
+  const filteredHotels = hotelList.filter(
     (h) =>
       h.name?.toLowerCase().includes(hotelFilter.toLowerCase()) ||
       h.location?.toLowerCase().includes(hotelFilter.toLowerCase())
@@ -944,7 +945,10 @@ export function AdminDestinationsManager() {
                     type="file"
                     accept="image/*"
                     className="sr-only"
-                    onChange={(e) => handleImageUpload(e.target.files?.[0])}
+                    onChange={(e) => {
+                      handleImageUpload(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
                   />
                   Upload
                 </label>
