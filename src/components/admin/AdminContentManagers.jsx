@@ -17,7 +17,7 @@ import {
   useGetHotelsQuery,
   useDeleteHotelMutation,
 } from "@/lib/api";
-import { formatPrice } from "@/lib/utils";
+import { useCurrency } from "@/lib/currency";
 import CreateHotelForm from "@/components/CreateHotelForm";
 import { Link } from "react-router";
 
@@ -91,6 +91,7 @@ export function AdminHotelManager() {
   const [hotelFilter, setHotelFilter] = useState("");
   const [editingHotel, setEditingHotel] = useState(null);
 
+  const { formatPrice } = useCurrency();
   const [deleteHotel] = useDeleteHotelMutation();
   const { data: hotels = [], isLoading: loadingHotels } = useGetHotelsQuery();
 
