@@ -46,6 +46,7 @@ export const api = createApi({
         rating,
         location,
         price,
+        minPrice,
         amenities,
         checkIn,
         checkOut,
@@ -57,6 +58,7 @@ export const api = createApi({
         if (rating) params.rating = rating;
         if (location && location !== "ALL") params.location = location;
         if (price) params.price = price;
+        if (minPrice) params.minPrice = minPrice;
         if (amenities?.length) {
           params.amenities = Array.isArray(amenities)
             ? amenities.join(",")

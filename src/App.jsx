@@ -10,6 +10,7 @@ import RootLayout from "./layouts/root-layout.layout";
 import MainLayout from "./layouts/main.layout";
 import ProtectedLayout from "./layouts/protected.layout";
 import AdminProtectedLayout from "./layouts/admin-protected.layout";
+import PublicSiteLayout from "./layouts/public-site.layout";
 
 import HomePage from "./pages/home.page";
 import ExploreHotelsPage from "./pages/explore-hotels.page";
@@ -74,14 +75,19 @@ const App = () => {
           <Routes>
             <Route element={<RootLayout />}>
               <Route element={<MainLayout />}>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/hotels" element={<ExploreHotelsPage />} />
+                {/* Guest-facing pages: hidden from admins (redirected to /admin) */}
+                <Route element={<PublicSiteLayout />}>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/hotels" element={<ExploreHotelsPage />} />
+                  <Route path="/destinations" element={<DestinationsPage />} />
+                  <Route path="/offers" element={<OffersPage />} />
+                  <Route path="/faq" element={<FaqPage />} />
+                  <Route path="/about-us" element={<AboutUs />} />
+                  <Route path="/contact-us" element={<ContactUs />} />
+                </Route>
+
+                {/* Hotel detail stays reachable so admins can preview listings */}
                 <Route path="/hotels/:id" element={<HotelPage />} />
-                <Route path="/destinations" element={<DestinationsPage />} />
-                <Route path="/offers" element={<OffersPage />} />
-                <Route path="/faq" element={<FaqPage />} />
-                <Route path="/about-us" element={<AboutUs />} />
-                <Route path="/contact-us" element={<ContactUs />} />
 
                 <Route element={<ProtectedLayout />}>
                   <Route path="/account" element={<AccountPage />} />

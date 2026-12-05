@@ -6,6 +6,7 @@ import {
   CalendarCheck2,
   DollarSign,
   Edit3,
+  Eye,
   Mail,
   MessageCircle,
   Plus,
@@ -422,6 +423,11 @@ const AdminDashboardPage = () => {
                     </div>
 
                     <div className="flex flex-col gap-2">
+                      <Button size="sm" variant="ghost" asChild className="gap-1">
+                        <Link to={`/hotels/${hotel._id}`}>
+                          <Eye className="h-3.5 w-3.5" /> Preview
+                        </Link>
+                      </Button>
                       <Button
                         size="sm"
                         variant="outline"

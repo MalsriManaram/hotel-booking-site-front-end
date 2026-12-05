@@ -21,6 +21,11 @@ const NAV_LINKS = [
   { to: "/contact-us", label: "Contact" },
 ];
 
+const ADMIN_LINKS = [
+  { to: "/admin", label: "Dashboard" },
+  { to: "/hotels/create", label: "Add Hotel" },
+];
+
 function Navigation() {
   const { user } = useUser();
   const { pathname } = useLocation();
@@ -29,27 +34,37 @@ function Navigation() {
   const { code, currencies, changeCurrency } = useCurrency();
 
   const isAdmin = user?.publicMetadata?.role === "admin";
+  const links = isAdmin ? ADMIN_LINKS : NAV_LINKS;
 
-  const isActive = (target) =>
-    target === "/" ? pathname === "/" : pathname.startsWith(target);
+  const isActive = (target) => {
+    if (target === "/") return pathname === "/";
+    // "/hotels/create" must not light up a generic "/hotels" link
+    if (target === "/hotels") return pathname === "/hotels";
+    return pathname.startsWith(target);
+  };
 
   return (
     <header className="sticky top-0 z-40 bg-neutral-950 border-b border-white/10 text-white">
       <nav className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 md:px-8 py-3.5">
         <div className="flex items-center gap-6 lg:gap-8">
           <Link
-            to="/"
+            to={isAdmin ? "/admin" : "/"}
             className="flex items-center gap-2.5 transition-opacity hover:opacity-90"
           >
             <img className="h-10 w-auto" src={logo} alt="StayLux Logo" />
             <span className="font-display text-xl sm:text-2xl font-bold tracking-wide text-white">
               StayLux
             </span>
+            {isAdmin && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[10px] uppercase tracking-widest font-bold text-amber-400 border border-amber-400/40 rounded-full px-2 py-0.5">
+                <LayoutDashboard className="h-3 w-3" /> Admin
+              </span>
+            )}
           </Link>
 
           {/* Desktop Navigation Links */}
           <div className="hidden lg:flex items-center gap-6 text-sm">
-            {NAV_LINKS.map((item) => (
+            {links.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -62,28 +77,6 @@ function Navigation() {
                 {item.label}
               </Link>
             ))}
-
-            {isAdmin && (
-              <>
-                <Link
-                  to="/hotels/create"
-                  className={`font-medium transition-colors ${
-                    isActive("/hotels/create")
-                      ? "text-amber-400 font-semibold"
-                      : "text-neutral-300 hover:text-white"
-                  }`}
-                >
-                  Add Hotel
-                </Link>
-                <Link
-                  to="/admin"
-                  className="text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1.5 transition-colors"
-                >
-                  <LayoutDashboard className="h-4 w-4" />
-                  Admin
-                </Link>
-              </>
-            )}
           </div>
         </div>
 
@@ -150,14 +143,16 @@ function Navigation() {
               </Button>
             </SignedOut>
             <SignedIn>
-              <Button
-                variant="ghost"
-                size="sm"
-                asChild
-                className="text-neutral-200 hover:bg-white/10 hover:text-white"
-              >
-                <Link to="/account">My Account</Link>
-              </Button>
+              {!isAdmin && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="text-neutral-200 hover:bg-white/10 hover:text-white"
+                >
+                  <Link to="/account">My Account</Link>
+                </Button>
+              )}
               <UserButton />
             </SignedIn>
           </div>
@@ -182,7 +177,7 @@ function Navigation() {
       {mobileMenuOpen && (
         <div className="lg:hidden bg-neutral-950 border-t border-neutral-800 px-6 py-5 space-y-3 shadow-2xl">
           <div className="grid grid-cols-2 gap-2.5">
-            {NAV_LINKS.map((item) => (
+            {links.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -196,25 +191,6 @@ function Navigation() {
                 {item.label}
               </Link>
             ))}
-
-            {isAdmin && (
-              <>
-                <Link
-                  to="/hotels/create"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2 rounded-xl text-sm text-neutral-200 hover:bg-white/5"
-                >
-                  Add Hotel
-                </Link>
-                <Link
-                  to="/admin"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2 rounded-xl text-sm font-semibold text-amber-400 hover:bg-white/5"
-                >
-                  Admin Panel
-                </Link>
-              </>
-            )}
           </div>
 
           <div className="pt-3 border-t border-neutral-800 flex items-center justify-between">
@@ -241,13 +217,19 @@ function Navigation() {
             </SignedOut>
 
             <SignedIn>
-              <Link
-                to="/account"
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-sm font-semibold text-amber-400 hover:underline"
-              >
-                My Account & Bookings →
-              </Link>
+              {isAdmin ? (
+                <span className="text-sm font-semibold text-amber-400">
+                  Signed in as admin
+                </span>
+              ) : (
+                <Link
+                  to="/account"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="text-sm font-semibold text-amber-400 hover:underline"
+                >
+                  My Account & Bookings →
+                </Link>
+              )}
               <UserButton />
             </SignedIn>
           </div>

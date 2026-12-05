@@ -14,6 +14,25 @@ const Footer = () => {
   const { user } = useUser();
   const isAdmin = user?.publicMetadata?.role === "admin";
 
+  // Admins get a slim footer without the guest-facing page links
+  if (isAdmin) {
+    return (
+      <footer className="bg-neutral-950 text-neutral-500 border-t border-white/10 py-5">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+          <span>&copy; {new Date().getFullYear()} StayLux Hospitality · Admin Console</span>
+          <div className="flex gap-4">
+            <Link to="/admin" className="hover:text-white transition-colors">
+              Dashboard
+            </Link>
+            <Link to="/hotels/create" className="hover:text-white transition-colors">
+              Add Hotel
+            </Link>
+          </div>
+        </div>
+      </footer>
+    );
+  }
+
   return (
     <footer className="bg-neutral-950 text-white pt-12 pb-20 md:pb-12 border-t border-white/10">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
