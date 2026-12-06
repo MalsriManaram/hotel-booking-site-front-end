@@ -9,8 +9,7 @@ import {
 } from "lucide-react";
 import {
   useGetAdminStatsQuery,
-  useGetHotelsQuery,
-  useSyncEmbeddingsMutation,
+  useGetAdminAllHotelsQuery,
   useGetAllBookingsQuery,
   useUpdateBookingStatusAdminMutation,
   useGetAllContactsQuery,
@@ -22,8 +21,10 @@ import {
   AdminOffersManager,
   AdminDestinationsManager,
   AdminFaqsManager,
-  AdminHotelManager
+  AdminHotelManager,
+  AdminPartnersManager,
 } from "@/components/admin/AdminContentManagers";
+import AdminFinanceManager from "@/components/admin/AdminFinanceManager";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,7 @@ const AdminDashboardPage = () => {
 
 
   const { data: stats } = useGetAdminStatsQuery();
-  const { data: hotelsData = [] } = useGetHotelsQuery();
+  const { data: hotelsData = [] } = useGetAdminAllHotelsQuery();
   const hotels = Array.isArray(hotelsData) ? hotelsData : hotelsData?.hotels || [];
 
   const { data: bookingsData, isLoading: loadingBookings } =
@@ -203,7 +204,21 @@ const AdminDashboardPage = () => {
       <div className="flex flex-wrap gap-2 border-b pb-3">
         {[
           { id: "overview", label: `Reservations (${bookings.length})` },
-          { id: "hotels", label: `Properties (${hotels.length})` },
+          {
+            id: "hotels",
+            label: `Properties (${hotels.length})${
+              stats?.pendingHotelsCount ? ` • ${stats.pendingHotelsCount} pending` : ""
+            }`,
+          },
+          {
+            id: "partners",
+            label: `Partners${
+              stats?.pendingPartnerAppsCount
+                ? ` (${stats.pendingPartnerAppsCount} pending)`
+                : ""
+            }`,
+          },
+          { id: "finance", label: "Commissions" },
           { id: "offers", label: "Offers & Promos" },
           { id: "destinations", label: "Destinations" },
           { id: "faqs", label: "FAQs" },
@@ -278,8 +293,13 @@ const AdminDashboardPage = () => {
                             {b.hotelId?.name || "Deleted Property"}
                           </span>
                           <Badge variant="outline" className="capitalize">
-                            {b.roomType}
+                            {b.roomsCount || 1} × {b.roomName || b.roomType}
                           </Badge>
+                          {b.commissionAmount > 0 && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Cut ({b.commissionRate ?? 10}%): {formatPrice(b.commissionAmount)} • {b.commissionStatus || "Pending"}
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-sm text-gray-700">
                           Guest: <strong>{b.firstName} {b.lastName}</strong> •{" "}
@@ -344,9 +364,13 @@ const AdminDashboardPage = () => {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
+                            <SelectItem value="Pending_Confirmation">Pending Confirm</SelectItem>
+                            <SelectItem value="Confirmed">Confirmed</SelectItem>
+                            <SelectItem value="Checked_In">Checked In</SelectItem>
                             <SelectItem value="Ongoing">Ongoing</SelectItem>
                             <SelectItem value="Completed">Completed</SelectItem>
                             <SelectItem value="Canceled">Canceled</SelectItem>
+                            <SelectItem value="No_Show">No-Show</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -363,6 +387,12 @@ const AdminDashboardPage = () => {
       {activeTab === "hotels" && (
         <AdminHotelManager />
       )}
+
+      {/* TAB 2B: Hotel Partners & Onboarding */}
+      {activeTab === "partners" && <AdminPartnersManager />}
+
+      {/* TAB 2C: Platform Commissions & Settlements */}
+      {activeTab === "finance" && <AdminFinanceManager />}
 
       {/* TAB 3: Offers & Promo Codes */}
       {activeTab === "offers" && <AdminOffersManager />}

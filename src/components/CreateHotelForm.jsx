@@ -4,7 +4,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { BedDouble, LocateFixed, MapPin, Plus, Trash2, X } from "lucide-react";
-import { useCreateHotelMutation, useUpdateHotelMutation } from "@/lib/api";
+import {
+  useCreateHotelMutation,
+  useUpdateHotelMutation,
+  useCreatePartnerHotelMutation,
+  useUpdatePartnerHotelMutation,
+} from "@/lib/api";
 import InteractiveMap, {
   extractCoordsFromMapInput,
   geocodeLocation,
@@ -48,8 +53,12 @@ const AVAILABLE_AMENITIES = [
 const ROOM_TYPE_OPTIONS = [
   { value: "single", label: "Single", defaultName: "Classic Single Room" },
   { value: "double", label: "Double", defaultName: "Superior Double Room" },
+  { value: "twin", label: "Twin", defaultName: "Twin Standard Room" },
   { value: "deluxe", label: "Deluxe", defaultName: "Deluxe Panoramic Room" },
   { value: "suite", label: "Suite", defaultName: "Executive Luxury Suite" },
+  { value: "family", label: "Family", defaultName: "Family Connecting Room" },
+  { value: "villa", label: "Villa", defaultName: "Private Pool Villa" },
+  { value: "custom", label: "Custom", defaultName: "Signature Room" },
 ];
 
 const formSchema = z.object({
@@ -57,6 +66,14 @@ const formSchema = z.object({
   location: z.string().min(1, { message: "Location is required" }),
   image: z.string().min(1, { message: "Cover image is required" }),
   description: z.string().min(5, { message: "Description is required" }),
+  whatsappNumber: z.string().optional().default(""),
+  contactEmail: z
+    .string()
+    .email("Valid email required")
+    .or(z.literal(""))
+    .optional()
+    .default(""),
+  contactPhone: z.string().optional().default(""),
   checkIn: z.string().default("14:00"),
   checkOut: z.string().default("11:00"),
   freeCancellationHours: z.coerce.number().min(0).default(48),
@@ -84,11 +101,17 @@ function compressImageFile(file, maxWidth = 1200, quality = 0.82) {
   });
 }
 
-const CreateHotelForm = ({ initialData = null, onSuccess }) => {
+const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   const isEditMode = Boolean(initialData?._id);
-  const [createHotel, { isLoading: isCreating }] = useCreateHotelMutation();
-  const [updateHotel, { isLoading: isUpdating }] = useUpdateHotelMutation();
-  const isSaving = isCreating || isUpdating;
+  const isPartnerMode = mode === "partner";
+  const [createHotel, { isLoading: isCreatingAdmin }] = useCreateHotelMutation();
+  const [updateHotel, { isLoading: isUpdatingAdmin }] = useUpdateHotelMutation();
+  const [createPartnerHotel, { isLoading: isCreatingPartner }] =
+    useCreatePartnerHotelMutation();
+  const [updatePartnerHotel, { isLoading: isUpdatingPartner }] =
+    useUpdatePartnerHotelMutation();
+  const isSaving =
+    isCreatingAdmin || isUpdatingAdmin || isCreatingPartner || isUpdatingPartner;
 
   const [previewSrc, setPreviewSrc] = useState(initialData?.image || "");
   const [selectedAmenities, setSelectedAmenities] = useState(
@@ -111,12 +134,14 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
   const [roomCategories, setRoomCategories] = useState(() => {
     if (initialData?.roomTypes?.length > 0) {
       return initialData.roomTypes.map((r) => ({
+        roomKey: r.roomKey || "",
         type: r.type || "single",
         name: r.name || "Classic Room",
         price: String(r.price ?? ""),
         capacityAdults: String(r.capacityAdults ?? 2),
         capacityChildren: String(r.capacityChildren ?? 1),
         totalRooms: String(r.totalRooms ?? 4),
+        isActive: r.isActive !== false,
       }));
     }
     const base = initialData?.price ? Number(initialData.price) : 150;
@@ -161,6 +186,9 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
       location: initialData?.location || "",
       image: initialData?.image || "",
       description: initialData?.description || "",
+      whatsappNumber: initialData?.whatsappNumber || "",
+      contactEmail: initialData?.contactEmail || "",
+      contactPhone: initialData?.contactPhone || "",
       checkIn: initialData?.policies?.checkIn || "14:00",
       checkOut: initialData?.policies?.checkOut || "11:00",
       freeCancellationHours: initialData?.policies?.freeCancellationHours ?? 48,
@@ -321,14 +349,16 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
   };
 
   const onSubmit = async (values) => {
-    // Validate room categories
+    // Validate room categories (hotels can define multiple categories of any type, e.g., multiple Deluxe rooms)
     const normalizedRooms = roomCategories.map((r) => ({
+      ...(r.roomKey ? { roomKey: r.roomKey } : {}),
       type: r.type,
       name: r.name.trim(),
       price: Number(r.price),
       capacityAdults: Math.max(1, Number(r.capacityAdults) || 2),
       capacityChildren: Math.max(0, Number(r.capacityChildren) || 0),
-      totalRooms: Math.max(1, Number(r.totalRooms) || 1),
+      totalRooms: Math.max(0, Number(r.totalRooms ?? 1)),
+      isActive: r.isActive !== false,
     }));
 
     const invalidRoom = normalizedRooms.find(
@@ -341,10 +371,10 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
       return;
     }
 
-    const typesList = normalizedRooms.map((r) => r.type);
-    if (new Set(typesList).size !== typesList.length) {
+    const namesLower = normalizedRooms.map((r) => r.name.toLowerCase());
+    if (new Set(namesLower).size !== namesLower.length) {
       toast.error(
-        "Each room category must have a unique type (Single, Double, Deluxe, or Suite)"
+        "Give each room category a distinct name (e.g. 'Deluxe Ocean View' & 'Deluxe Garden View')"
       );
       return;
     }
@@ -356,6 +386,14 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
     }
 
     const lowestRoomPrice = Math.min(...normalizedRooms.map((r) => r.price));
+
+    const cleanWhatsapp = (values.whatsappNumber || "").replace(/[^0-9+]/g, "");
+    if (isPartnerMode && cleanWhatsapp.replace(/[^0-9]/g, "").length < 7) {
+      toast.error(
+        "Please enter a valid Hotel WhatsApp number (including country code) so guest bookings reach your desk"
+      );
+      return;
+    }
 
     const payload = {
       name: values.name,
@@ -369,6 +407,9 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
         : null,
       description: values.description,
       amenities: selectedAmenities,
+      whatsappNumber: cleanWhatsapp,
+      contactEmail: values.contactEmail || "",
+      contactPhone: values.contactPhone || "",
       policies: {
         checkIn: values.checkIn,
         checkOut: values.checkOut,
@@ -381,11 +422,23 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
     );
     try {
       if (isEditMode) {
-        await updateHotel({ id: initialData._id, ...payload }).unwrap();
+        if (isPartnerMode) {
+          await updatePartnerHotel({ id: initialData._id, ...payload }).unwrap();
+        } else {
+          await updateHotel({ id: initialData._id, ...payload }).unwrap();
+        }
         toast.success("Hotel updated successfully", { id: toastId });
       } else {
-        await createHotel(payload).unwrap();
-        toast.success("Hotel created & indexed for AI search", { id: toastId });
+        if (isPartnerMode) {
+          await createPartnerHotel(payload).unwrap();
+          toast.success(
+            "Property submitted! It will go live once approved by StayLux Admin.",
+            { id: toastId }
+          );
+        } else {
+          await createHotel(payload).unwrap();
+          toast.success("Hotel created & indexed for AI search", { id: toastId });
+        }
         reset();
         setPreviewSrc("");
         setExtraImages([]);
@@ -455,6 +508,68 @@ const CreateHotelForm = ({ initialData = null, onSuccess }) => {
                   </FormItem>
                 )}
               />
+
+              {/* Hotel Contact & Direct WhatsApp Desk */}
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                  Hotel Direct Reservation Desk
+                </p>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <FormField
+                    control={form.control}
+                    name="whatsappNumber"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="text-xs">
+                          Hotel WhatsApp Number{" "}
+                          {isPartnerMode ? "*" : "(with country code)"}
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g. +94771234567"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="contactPhone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="text-xs">
+                          Front Desk Phone
+                        </FormLabel>
+                        <FormControl>
+                          <Input placeholder="+94112345678" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+                <FormField
+                  control={form.control}
+                  name="contactEmail"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">
+                        Reservations Email (receives booking alerts)
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          type="email"
+                          placeholder="reservations@hotel.com"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
 
               {/* Policies */}
               <div className="grid grid-cols-3 gap-3">

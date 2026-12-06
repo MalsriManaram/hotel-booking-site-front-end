@@ -70,7 +70,7 @@ const MyBookings = () => {
             <hr />
             <div class="row"><strong>Property:</strong> ${hotelName} (${hotelLoc})</div>
             <div class="row"><strong>Guest:</strong> ${booking.firstName} ${booking.lastName} (${booking.email})</div>
-            <div class="row"><strong>Room Category:</strong> ${booking.roomType?.toUpperCase()}</div>
+            <div class="row"><strong>Room:</strong> ${booking.roomsCount || 1} × ${(booking.roomName || booking.roomType || "").toUpperCase()}</div>
             <div class="row"><strong>Guests:</strong> ${booking.adults} Adults, ${booking.children} Children</div>
             <div class="row"><strong>Check-In:</strong> ${new Date(booking.arrivalDate).toDateString()}</div>
             <div class="row"><strong>Check-Out:</strong> ${new Date(booking.departureDate).toDateString()}</div>
@@ -91,7 +91,11 @@ const MyBookings = () => {
   };
 
   bookings.forEach((booking) => {
-    if (booking.status === "Ongoing") {
+    if (
+      ["Ongoing", "Pending_Confirmation", "Confirmed", "Checked_In"].includes(
+        booking.status
+      )
+    ) {
       categorizedBookings.Ongoing.push(booking);
     } else if (booking.status === "Completed") {
       categorizedBookings.Completed.push(booking);
@@ -180,9 +184,10 @@ const MyBookings = () => {
                             {booking?.hotelId?.location || "Destination"}
                           </p>
                           <p className="text-sm text-gray-600 flex items-center gap-1.5 capitalize">
-                            <FaBed /> {booking.roomType} Room • {booking.adults}{" "}
-                            Adults, {booking.children} Children ({nights} night
-                            {nights > 1 ? "s" : ""})
+                            <FaBed /> {booking.roomsCount || 1} ×{" "}
+                            {booking.roomName || `${booking.roomType} Room`} •{" "}
+                            {booking.adults} Adults, {booking.children} Children
+                            ({nights} night{nights > 1 ? "s" : ""})
                           </p>
                           {booking.specialRequests && (
                             <p className="text-xs text-gray-500 pt-1 line-clamp-2">
@@ -215,16 +220,21 @@ const MyBookings = () => {
                           )}
                           <Badge
                             className={
-                              booking.status === "Ongoing"
+                              ["Ongoing", "Confirmed", "Checked_In"].includes(
+                                booking.status
+                              )
                                 ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
-                                : booking.status === "Canceled"
+                                : booking.status === "Pending_Confirmation"
+                                ? "bg-amber-100 text-amber-800 hover:bg-amber-100"
+                                : booking.status === "Canceled" ||
+                                  booking.status === "No_Show"
                                 ? "bg-red-100 text-red-800 hover:bg-red-100"
                                 : "bg-gray-100 text-gray-800 hover:bg-gray-100"
                             }
                           >
                             {booking.status === "Ongoing"
                               ? "Upcoming"
-                              : booking.status}
+                              : booking.status.replace(/_/g, " ")}
                           </Badge>
                           {booking.paymentStatus && (
                             <Badge variant="outline" className="text-xs">
@@ -245,7 +255,8 @@ const MyBookings = () => {
                           </Button>
 
                           {booking.whatsappOrderUrl &&
-                            booking.status !== "Canceled" && (
+                            booking.status !== "Canceled" &&
+                            booking.status !== "No_Show" && (
                               <Button
                                 size="sm"
                                 asChild
@@ -257,13 +268,14 @@ const MyBookings = () => {
                                   rel="noopener noreferrer"
                                 >
                                   <FaWhatsapp className="h-4 w-4" />
-                                  WhatsApp Store
+                                  Chat with Hotel
                                 </a>
                               </Button>
                             )}
 
                           {booking?.hotelId?._id &&
-                            booking.status !== "Canceled" && (
+                            booking.status !== "Canceled" &&
+                            booking.status !== "No_Show" && (
                               <Button size="sm" variant="secondary" asChild>
                                 <Link
                                   to={`/hotels/${booking.hotelId._id}#reviews`}
@@ -275,7 +287,9 @@ const MyBookings = () => {
                               </Button>
                             )}
 
-                          {booking.status === "Ongoing" && (
+                          {["Ongoing", "Pending_Confirmation", "Confirmed"].includes(
+                            booking.status
+                          ) && (
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
                                 <Button

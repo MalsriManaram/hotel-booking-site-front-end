@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Edit3, Plus, Trash2, Eye } from "lucide-react";
+import { CheckCircle2, Edit3, Plus, ShieldBan, Trash2, Eye, XCircle } from "lucide-react";
 import {
   useGetAdminOffersQuery,
   useCreateOfferMutation,
@@ -14,8 +14,12 @@ import {
   useCreateFaqMutation,
   useUpdateFaqMutation,
   useDeleteFaqMutation,
-  useGetHotelsQuery,
+  useGetAdminAllHotelsQuery,
   useDeleteHotelMutation,
+  useUpdateHotelApprovalMutation,
+  useGetAdminPartnerApplicationsQuery,
+  useReviewPartnerApplicationMutation,
+  useRevokePartnerAccessMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import CreateHotelForm from "@/components/CreateHotelForm";
@@ -89,11 +93,13 @@ export function AdminHotelManager() {
 
   const [creatingHotel, setCreatingHotel] = useState(false);
   const [hotelFilter, setHotelFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [editingHotel, setEditingHotel] = useState(null);
 
   const { formatPrice } = useCurrency();
   const [deleteHotel] = useDeleteHotelMutation();
-  const { data: hotelsData = [], isLoading: loadingHotels } = useGetHotelsQuery();
+  const [updateApproval] = useUpdateHotelApprovalMutation();
+  const { data: hotelsData = [], isLoading: loadingHotels } = useGetAdminAllHotelsQuery();
 
   const hotels = Array.isArray(hotelsData) ? hotelsData : hotelsData?.hotels || [];
 
@@ -106,47 +112,113 @@ export function AdminHotelManager() {
     }
   };
 
+  const handleApproval = async (hotel, approvalStatus) => {
+    let rejectionReason = "";
+    if (approvalStatus === "rejected" || approvalStatus === "suspended") {
+      rejectionReason =
+        window.prompt(
+          `Optional reason for marking "${hotel.name}" as ${approvalStatus}:`
+        ) || "";
+    }
+    try {
+      await updateApproval({
+        id: hotel._id,
+        approvalStatus,
+        rejectionReason,
+      }).unwrap();
+      toast.success(`${hotel.name} marked as ${approvalStatus}`);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to update hotel status");
+    }
+  };
+
   const hotelList = Array.isArray(hotels) ? hotels : hotels?.hotels || [];
-  const filteredHotels = hotelList.filter(
-    (h) =>
+  const filteredHotels = hotelList.filter((h) => {
+    const matchesText =
       h.name?.toLowerCase().includes(hotelFilter.toLowerCase()) ||
-      h.location?.toLowerCase().includes(hotelFilter.toLowerCase())
-  );
+      h.location?.toLowerCase().includes(hotelFilter.toLowerCase());
+    if (!matchesText) return false;
+    if (statusFilter === "ALL") return true;
+    return (h.approvalStatus || "approved") === statusFilter;
+  });
+
+  const pendingCount = hotelList.filter(
+    (h) => h.approvalStatus === "pending"
+  ).length;
 
   return (
           <div className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-4 flex-wrap">
                 <p className="text-sm text-muted-foreground">
-                  Hotels are the core of the hotel booking system.
+                  Review partner submissions, approve live listings, or manage platform properties.
+                  {pendingCount > 0 && (
+                    <span className="ml-2 font-semibold text-amber-700">
+                      ({pendingCount} awaiting approval)
+                    </span>
+                  )}
                 </p>
                 <Button onClick={() => setCreatingHotel(true)} className="gap-1.5 shrink-0">
                   <Plus className="h-4 w-4" /> New Hotel
                 </Button>
               </div>
 
-              <Input
-                value={hotelFilter}
-                onChange={(e) => setHotelFilter(e.target.value)}
-                placeholder="Search hotels by name or destination..."
-                className="max-w-md"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  value={hotelFilter}
+                  onChange={(e) => setHotelFilter(e.target.value)}
+                  placeholder="Search hotels by name or destination..."
+                  className="max-w-sm"
+                />
+                {["ALL", "pending", "approved", "rejected", "suspended"].map((st) => (
+                  <Button
+                    key={st}
+                    size="sm"
+                    variant={statusFilter === st ? "default" : "outline"}
+                    onClick={() => setStatusFilter(st)}
+                    className="capitalize"
+                  >
+                    {st === "ALL" ? "All" : st}
+                  </Button>
+                ))}
+              </div>
 
             {loadingHotels ? (
               <p className="text-sm text-muted-foreground">Loading Hotels...</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredHotels.map((hotel) => (
+                {filteredHotels.map((hotel) => {
+                  const st = hotel.approvalStatus || "approved";
+                  const stColor =
+                    st === "approved"
+                      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                      : st === "pending"
+                      ? "bg-amber-100 text-amber-800 border-amber-200"
+                      : st === "rejected"
+                      ? "bg-red-100 text-red-800 border-red-200"
+                      : "bg-neutral-200 text-neutral-800";
+
+                  return (
                   <Card key={hotel._id} className="rounded-2xl overflow-hidden">
-                    <CardContent className="p-4 flex gap-4 items-center">
+                    <CardContent className="p-4 flex gap-4 items-start">
                       <img
                         src={hotel.image}
                         alt={hotel.name}
                         className="w-24 h-24 rounded-xl object-cover shrink-0"
                       />
                       <div className="flex-1 min-w-0 space-y-1">
-                        <h3 className="font-bold text-base truncate">
-                          {hotel.name}
-                        </h3>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h3 className="font-bold text-base truncate">
+                            {hotel.name}
+                          </h3>
+                          <Badge variant="outline" className={`text-[10px] capitalize ${stColor}`}>
+                            {st}
+                          </Badge>
+                          {hotel.ownerId && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Partner
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-xs text-muted-foreground truncate">
                           {hotel.location}
                         </p>
@@ -159,11 +231,41 @@ export function AdminHotelManager() {
                           {(hotel.roomTypes?.length || 0) === 1
                             ? "category"
                             : "categories"}
-                          {hotel.coordinates?.lat != null &&
-                          hotel.coordinates?.lng != null
-                            ? " • Map pinned"
-                            : " • Auto-located map"}
+                          {hotel.whatsappNumber
+                            ? ` • WA: ${hotel.whatsappNumber}`
+                            : ""}
                         </p>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {st !== "approved" && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleApproval(hotel, "approved")}
+                              className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                            >
+                              <CheckCircle2 className="h-3 w-3" /> Approve
+                            </Button>
+                          )}
+                          {st === "pending" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleApproval(hotel, "rejected")}
+                              className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50 gap-1"
+                            >
+                              <XCircle className="h-3 w-3" /> Reject
+                            </Button>
+                          )}
+                          {st === "approved" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleApproval(hotel, "suspended")}
+                              className="h-7 text-xs text-amber-700 gap-1"
+                            >
+                              <ShieldBan className="h-3 w-3" /> Suspend
+                            </Button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex flex-col gap-2">
@@ -211,7 +313,8 @@ export function AdminHotelManager() {
                       </div>
                     </CardContent>
                   </Card>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -403,6 +506,18 @@ export function AdminOffersManager() {
                       </Badge>
                       <Badge variant={offer.isActive ? "secondary" : "outline"}>
                         {offer.isActive ? "Active" : "Paused"}
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className={
+                          offer.scope === "hotel"
+                            ? "bg-blue-50 text-blue-800 border-blue-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                        }
+                      >
+                        {offer.scope === "hotel"
+                          ? `Hotel: ${offer.hotelId?.name || "Partner"}`
+                          : "Platform-Wide"}
                       </Badge>
                     </div>
                     <Switch
@@ -1254,6 +1369,170 @@ export function AdminFaqsManager() {
           </form>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+
+/* ===========================
+   5. ADMIN PARTNERS MANAGER
+=========================== */
+export function AdminPartnersManager() {
+  const { data, isLoading } = useGetAdminPartnerApplicationsQuery();
+  const [reviewApp] = useReviewPartnerApplicationMutation();
+  const [revokeAccess] = useRevokePartnerAccessMutation();
+  const [filter, setFilter] = useState("ALL");
+
+  const apps = data?.applications || [];
+  const filtered = apps.filter((a) =>
+    filter === "ALL" ? true : a.status === filter
+  );
+
+  const handleReview = async (app, status) => {
+    let rejectionReason = "";
+    if (status === "rejected") {
+      rejectionReason =
+        window.prompt(`Reason for rejecting ${app.businessName}:`) || "";
+    }
+    try {
+      await reviewApp({ id: app._id, status, rejectionReason }).unwrap();
+      toast.success(
+        status === "approved"
+          ? `${app.businessName} approved! Clerk role upgraded to Hotel Partner.`
+          : `Application for ${app.businessName} rejected.`
+      );
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to review application");
+    }
+  };
+
+  const handleRevoke = async (app) => {
+    const reason =
+      window.prompt(`Reason for revoking partner access for ${app.businessName}:`) ||
+      "";
+    try {
+      await revokeAccess({ id: app._id, reason }).unwrap();
+      toast.success(`Partner access revoked for ${app.businessName}`);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to revoke access");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Approve hotel partner onboarding requests to unlock their dedicated{" "}
+          <code>/partner</code> portal.
+        </p>
+        <div className="flex gap-2">
+          {["ALL", "pending", "approved", "rejected"].map((f) => (
+            <Button
+              key={f}
+              size="sm"
+              variant={filter === f ? "default" : "outline"}
+              onClick={() => setFilter(f)}
+              className="capitalize"
+            >
+              {f === "ALL" ? `All (${apps.length})` : f}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground">Loading applications...</p>
+      ) : filtered.length === 0 ? (
+        <Card className="p-8 text-center rounded-2xl border-dashed">
+          <p className="text-muted-foreground">
+            No partner applications in this view.
+          </p>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((app) => (
+            <Card key={app._id} className="rounded-2xl shadow-sm">
+              <CardContent className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-base">
+                      {app.businessName}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={
+                        app.status === "approved"
+                          ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                          : app.status === "pending"
+                          ? "bg-amber-100 text-amber-800 border-amber-200"
+                          : "bg-red-100 text-red-800 border-red-200"
+                      }
+                    >
+                      {app.status}
+                    </Badge>
+                    <Badge variant="secondary" className="text-[11px]">
+                      {app.propertyCount || 1} propert
+                      {(app.propertyCount || 1) === 1 ? "y" : "ies"}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-neutral-700">
+                    Applicant: <strong>{app.applicantName}</strong> (
+                    {app.applicantEmail})
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {app.city}
+                    {app.country ? `, ${app.country}` : ""} • Email:{" "}
+                    {app.contactEmail} • Phone: {app.contactPhone} • WhatsApp:{" "}
+                    <span className="font-mono">{app.whatsappNumber}</span>
+                  </p>
+                  {app.notes && (
+                    <p className="text-xs text-neutral-600 italic">
+                      &ldquo;{app.notes}&rdquo;
+                    </p>
+                  )}
+                  {app.rejectionReason && (
+                    <p className="text-xs text-red-600">
+                      Note: {app.rejectionReason}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  {app.status !== "approved" && (
+                    <Button
+                      size="sm"
+                      onClick={() => handleReview(app, "approved")}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve Partner
+                    </Button>
+                  )}
+                  {app.status === "pending" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleReview(app, "rejected")}
+                      className="text-red-600 border-red-200 hover:bg-red-50 gap-1"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Reject
+                    </Button>
+                  )}
+                  {app.status === "approved" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleRevoke(app)}
+                      className="text-red-600 border-red-200 hover:bg-red-50 gap-1"
+                    >
+                      <ShieldBan className="h-3.5 w-3.5" /> Revoke Access
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

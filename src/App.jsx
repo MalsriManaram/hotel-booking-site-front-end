@@ -10,6 +10,7 @@ import RootLayout from "./layouts/root-layout.layout";
 import MainLayout from "./layouts/main.layout";
 import ProtectedLayout from "./layouts/protected.layout";
 import AdminProtectedLayout from "./layouts/admin-protected.layout";
+import PartnerProtectedLayout from "./layouts/partner-protected.layout";
 import PublicSiteLayout from "./layouts/public-site.layout";
 
 import HomePage from "./pages/home.page";
@@ -21,6 +22,8 @@ import SignInPage from "./pages/sign-in.page";
 import SignUpPage from "./pages/sign-up.page";
 import HotelPage from "./pages/hotel.page";
 import AdminDashboardPage from "./pages/admin-dashboard.page";
+import PartnerDashboardPage from "./pages/partner-dashboard.page";
+import BecomePartnerPage from "./pages/become-partner.page";
 import AccountPage from "./pages/account-page";
 import ContactUs from "./pages/contact-us.page";
 import AboutUs from "./pages/about-us.page";
@@ -83,9 +86,10 @@ const App = () => {
                   <Route path="/faq" element={<FaqPage />} />
                   <Route path="/about-us" element={<AboutUs />} />
                   <Route path="/contact-us" element={<ContactUs />} />
+                  <Route path="/become-partner" element={<BecomePartnerPage />} />
                 </Route>
 
-                {/* Hotel detail stays reachable so admins can preview listings */}
+                {/* Hotel detail stays reachable so admins & partners can preview listings */}
                 <Route path="/hotels/:id" element={<HotelPage />} />
 
                 <Route element={<ProtectedLayout />}>
@@ -94,6 +98,10 @@ const App = () => {
 
                 <Route element={<AdminProtectedLayout />}>
                   <Route path="/admin" element={<AdminDashboardPage />} />
+                </Route>
+
+                <Route element={<PartnerProtectedLayout />}>
+                  <Route path="/partner" element={<PartnerDashboardPage />} />
                 </Route>
 
                 <Route path="/sign-in" element={<SignInPage />} />

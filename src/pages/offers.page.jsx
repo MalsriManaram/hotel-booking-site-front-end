@@ -97,6 +97,8 @@ const OffersPage = () => {
   const [copiedCode, setCopiedCode] = useState("");
   const { data, isLoading } = useGetOffersQuery();
   const offers = data?.offers || [];
+  const platformOffers = offers.filter((o) => o.scope !== "hotel");
+  const hotelOffers = offers.filter((o) => o.scope === "hotel");
 
   const handleCopy = async (code) => {
     try {
@@ -132,7 +134,7 @@ const OffersPage = () => {
         <section className="space-y-5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-3xl font-bold flex items-center gap-2">
-              <Tag className="h-6 w-6 text-amber-600" /> Active Privilege Codes
+              <Tag className="h-6 w-6 text-amber-600" /> StayLux Platform Privileges
             </h2>
           </div>
 
@@ -142,15 +144,15 @@ const OffersPage = () => {
                 <Skeleton key={i} className="h-64 w-full rounded-3xl" />
               ))}
             </div>
-          ) : offers.length === 0 ? (
+          ) : platformOffers.length === 0 ? (
             <Card className="rounded-3xl p-10 text-center bg-white border-dashed">
               <p className="text-neutral-600 font-medium">
-                No active promo codes right now—check back soon for seasonal privileges!
+                No active platform promo codes right now—check back soon for seasonal privileges!
               </p>
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {offers.map((v, idx) => {
+              {platformOffers.map((v, idx) => {
                 const isCopied = copiedCode === v.code;
                 const isLight = v.theme === "gold";
                 const accentClass =
@@ -234,6 +236,89 @@ const OffersPage = () => {
             </div>
           )}
         </section>
+
+        {hotelOffers.length > 0 && (
+          <section className="space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-3xl font-bold flex items-center gap-2">
+                <Gift className="h-6 w-6 text-amber-600" /> Exclusive Hotel
+                Partner Deals
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {hotelOffers.map((v) => {
+                const isCopied = copiedCode === v.code;
+                const hotelObj = v.hotelId;
+                return (
+                  <Card
+                    key={v._id || v.code}
+                    className="rounded-3xl bg-white border border-neutral-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
+                  >
+                    <CardContent className="p-6 space-y-4 flex-1 flex flex-col justify-between">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge className="bg-amber-500 text-neutral-950 font-bold hover:bg-amber-500">
+                            {v.discountPercent}% OFF
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px] truncate max-w-[180px]">
+                            {hotelObj?.name || "Partner Hotel"}
+                          </Badge>
+                        </div>
+                        <h3 className="font-display text-xl font-bold">
+                          {v.title}
+                        </h3>
+                        {v.subtitle && (
+                          <p className="text-xs text-neutral-600">{v.subtitle}</p>
+                        )}
+                        <p className="text-[11px] text-muted-foreground">
+                          {formatOfferCondition(v)}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2 pt-3 border-t">
+                        <div className="flex items-center justify-between gap-2 bg-neutral-100 rounded-xl px-3 py-2">
+                          <span className="font-mono font-bold text-sm">
+                            {v.code}
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleCopy(v.code)}
+                            className="h-7 text-xs gap-1"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-600" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Copy
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                        {hotelObj?._id && (
+                          <Button
+                            asChild
+                            size="sm"
+                            className="w-full bg-neutral-950 hover:bg-neutral-800 text-white"
+                          >
+                            <Link to={`/hotels/${hotelObj._id}`}>
+                              View &amp; Book {hotelObj.name}
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <section className="space-y-5">
           <h2 className="font-display text-3xl font-bold flex items-center gap-2">

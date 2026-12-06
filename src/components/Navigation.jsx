@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Globe, LayoutDashboard, Menu, X } from "lucide-react";
+import { Building2, Globe, LayoutDashboard, Menu, X } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { useUser, SignedOut, SignedIn, UserButton } from "@clerk/clerk-react";
 import { useCurrency } from "@/lib/currency";
@@ -25,6 +25,10 @@ const ADMIN_LINKS = [
   { to: "/admin", label: "Dashboard" },
 ];
 
+const PARTNER_LINKS = [
+  { to: "/partner", label: "Partner Portal" },
+];
+
 function Navigation() {
   const { user } = useUser();
   const { pathname } = useLocation();
@@ -32,8 +36,10 @@ function Navigation() {
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const { code, currencies, changeCurrency } = useCurrency();
 
-  const isAdmin = user?.publicMetadata?.role === "admin";
-  const links = isAdmin ? ADMIN_LINKS : NAV_LINKS;
+  const role = user?.publicMetadata?.role;
+  const isAdmin = role === "admin";
+  const isPartner = role === "hotel_partner" || role === "hotel";
+  const links = isAdmin ? ADMIN_LINKS : isPartner ? PARTNER_LINKS : NAV_LINKS;
 
   const isActive = (target) => {
     if (target === "/") return pathname === "/";
@@ -47,7 +53,7 @@ function Navigation() {
       <nav className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 md:px-8 py-3.5">
         <div className="flex items-center gap-6 lg:gap-8">
           <Link
-            to={isAdmin ? "/admin" : "/"}
+            to={isAdmin ? "/admin" : isPartner ? "/partner" : "/"}
             className="flex items-center gap-2.5 transition-opacity hover:opacity-90"
           >
             <img className="h-10 w-auto" src={logo} alt="StayLux Logo" />
@@ -57,6 +63,11 @@ function Navigation() {
             {isAdmin && (
               <span className="hidden sm:inline-flex items-center gap-1 text-[10px] uppercase tracking-widest font-bold text-amber-400 border border-amber-400/40 rounded-full px-2 py-0.5">
                 <LayoutDashboard className="h-3 w-3" /> Admin
+              </span>
+            )}
+            {isPartner && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[10px] uppercase tracking-widest font-bold text-emerald-400 border border-emerald-400/40 rounded-full px-2 py-0.5">
+                <Building2 className="h-3 w-3" /> Hotel Partner
               </span>
             )}
           </Link>
@@ -124,6 +135,16 @@ function Navigation() {
           </Popover>
 
           <div className="hidden lg:flex items-center gap-2">
+            {!isAdmin && !isPartner && (
+              <Button
+                variant="ghost"
+                size="sm"
+                asChild
+                className="text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 text-xs font-semibold"
+              >
+                <Link to="/become-partner">List Your Property</Link>
+              </Button>
+            )}
             <SignedOut>
               <Button
                 variant="ghost"
@@ -142,7 +163,7 @@ function Navigation() {
               </Button>
             </SignedOut>
             <SignedIn>
-              {!isAdmin && (
+              {!isAdmin && !isPartner && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -220,14 +241,27 @@ function Navigation() {
                 <span className="text-sm font-semibold text-amber-400">
                   Signed in as admin
                 </span>
+              ) : isPartner ? (
+                <span className="text-sm font-semibold text-emerald-400">
+                  Signed in as Hotel Partner
+                </span>
               ) : (
-                <Link
-                  to="/account"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-sm font-semibold text-amber-400 hover:underline"
-                >
-                  My Account & Bookings →
-                </Link>
+                <div className="flex flex-col gap-1.5">
+                  <Link
+                    to="/account"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-sm font-semibold text-amber-400 hover:underline"
+                  >
+                    My Account & Bookings →
+                  </Link>
+                  <Link
+                    to="/become-partner"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-xs font-medium text-neutral-300 hover:text-amber-300"
+                  >
+                    List Your Property →
+                  </Link>
+                </div>
               )}
               <UserButton />
             </SignedIn>

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   useGetHotelByIdQuery,
+  useGetOffersByHotelQuery,
   useGetWishlistQuery,
   useToggleWishlistMutation,
 } from "@/lib/api";
@@ -36,6 +37,10 @@ export default function HotelPage() {
   const { formatPrice } = useCurrency();
 
   const { data: hotel, isLoading, isError } = useGetHotelByIdQuery(id);
+  const { data: hotelOffersData } = useGetOffersByHotelQuery(id, { skip: !id });
+  const hotelSpecificOffers = (hotelOffersData?.offers || []).filter(
+    (o) => o.scope === "hotel"
+  );
   const { data: wishlistData } = useGetWishlistQuery(undefined, {
     skip: !isSignedIn,
   });
@@ -46,8 +51,11 @@ export default function HotelPage() {
   const [preferredRoomType, setPreferredRoomType] = useState("");
 
   useEffect(() => {
-    if (hotel?.roomTypes?.length > 0 && !preferredRoomType) {
-      setPreferredRoomType(hotel.roomTypes[0].type);
+    const activeRooms = (hotel?.roomTypes || []).filter(
+      (r) => r.isActive !== false
+    );
+    if (activeRooms.length > 0 && !preferredRoomType) {
+      setPreferredRoomType(activeRooms[0].roomKey || activeRooms[0].type);
     }
   }, [hotel, preferredRoomType]);
 
@@ -255,6 +263,35 @@ export default function HotelPage() {
 
           <p className="text-neutral-700 leading-relaxed">{hotel.description}</p>
 
+          {hotelSpecificOffers.length > 0 && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                Hotel Exclusive Offers Available
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {hotelSpecificOffers.map((o) => (
+                  <button
+                    key={o._id || o.code}
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(o.code).catch(() => {});
+                      toast.success(
+                        `Copied ${o.code} (${o.discountPercent}% off)! Apply it when booking.`
+                      );
+                    }}
+                    className="text-xs bg-white border border-amber-300 rounded-xl px-3 py-1.5 hover:bg-amber-100 transition-colors text-left"
+                  >
+                    <span className="font-mono font-bold text-neutral-950">
+                      {o.code}
+                    </span>{" "}
+                    — <strong className="text-emerald-700">{o.discountPercent}% OFF</strong>{" "}
+                    <span className="text-neutral-600">({o.title})</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <Card className="rounded-2xl bg-white">
             <CardContent className="p-5">
               <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
@@ -319,20 +356,24 @@ export default function HotelPage() {
             Available Room Categories
           </h2>
           <div className="grid sm:grid-cols-2 gap-4">
-            {roomTypes.map((rt) => (
+            {roomTypes
+              .filter((rt) => rt.isActive !== false)
+              .map((rt) => {
+                const rKey = rt.roomKey || rt.type;
+                return (
               <Card
-                key={rt.type}
-                onClick={() => setPreferredRoomType(rt.type)}
+                key={rKey}
+                onClick={() => setPreferredRoomType(rKey)}
                 className={`rounded-2xl cursor-pointer transition-all bg-white ${
-                  preferredRoomType === rt.type
+                  preferredRoomType === rKey
                     ? "border-2 border-amber-500 shadow-md"
                     : "hover:border-neutral-400"
                 }`}
               >
                 <CardContent className="p-5 space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="font-bold text-base">{rt.name}</h3>
-                    <Badge variant="secondary" className="capitalize">
+                    <Badge variant="secondary" className="capitalize shrink-0">
                       {rt.type}
                     </Badge>
                   </div>
@@ -352,7 +393,8 @@ export default function HotelPage() {
                   </p>
                 </CardContent>
               </Card>
-            ))}
+                );
+              })}
           </div>
         </div>
 

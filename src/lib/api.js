@@ -32,11 +32,118 @@ export const api = createApi({
     "Offers",
     "Faqs",
     "Destinations",
+    "PartnerHotels",
+    "PartnerStats",
+    "PartnerApplications",
+    "PartnerBookings",
+    "PartnerFinance",
+    "AdminFinance",
+    "PartnerOffers",
   ],
   endpoints: (builder) => ({
     getHotels: builder.query({
       query: () => "hotels",
       providesTags: ["Hotels"],
+    }),
+    getAdminAllHotels: builder.query({
+      query: () => "hotels/admin/all",
+      providesTags: ["Hotels"],
+    }),
+    updateHotelApproval: builder.mutation({
+      query: ({ id, approvalStatus, rejectionReason }) => ({
+        url: `hotels/${id}/approval`,
+        method: "PATCH",
+        body: { approvalStatus, rejectionReason },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        "Hotels",
+        { type: "Hotel", id },
+        "AdminStats",
+        "PartnerHotels",
+      ],
+    }),
+    getPartnerHotels: builder.query({
+      query: () => "hotels/partner/my-hotels",
+      providesTags: ["PartnerHotels"],
+    }),
+    getPartnerStats: builder.query({
+      query: () => "hotels/partner/stats",
+      providesTags: ["PartnerStats"],
+    }),
+    createPartnerHotel: builder.mutation({
+      query: (hotel) => ({
+        url: "hotels/partner",
+        method: "POST",
+        body: hotel,
+      }),
+      invalidatesTags: ["PartnerHotels", "PartnerStats", "Hotels", "AdminStats"],
+    }),
+    updatePartnerHotel: builder.mutation({
+      query: ({ id, ...hotel }) => ({
+        url: `hotels/partner/${id}`,
+        method: "PUT",
+        body: hotel,
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        "PartnerHotels",
+        "PartnerStats",
+        "Hotels",
+        { type: "Hotel", id },
+        { type: "Availability", id },
+      ],
+    }),
+    deletePartnerHotel: builder.mutation({
+      query: (id) => ({
+        url: `hotels/partner/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["PartnerHotels", "PartnerStats", "Hotels", "AdminStats"],
+    }),
+    togglePartnerHotelListing: builder.mutation({
+      query: ({ id, isListed }) => ({
+        url: `hotels/partner/${id}/listing`,
+        method: "PATCH",
+        body: { isListed },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        "PartnerHotels",
+        "Hotels",
+        { type: "Hotel", id },
+      ],
+    }),
+
+    // Partner Onboarding & Applications
+    getMyPartnerStatus: builder.query({
+      query: () => "partners/me",
+      providesTags: ["PartnerApplications"],
+    }),
+    submitPartnerApplication: builder.mutation({
+      query: (body) => ({
+        url: "partners/apply",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["PartnerApplications", "AdminStats"],
+    }),
+    getAdminPartnerApplications: builder.query({
+      query: () => "partners/admin",
+      providesTags: ["PartnerApplications"],
+    }),
+    reviewPartnerApplication: builder.mutation({
+      query: ({ id, status, rejectionReason }) => ({
+        url: `partners/admin/${id}/review`,
+        method: "PATCH",
+        body: { status, rejectionReason },
+      }),
+      invalidatesTags: ["PartnerApplications", "AdminStats"],
+    }),
+    revokePartnerAccess: builder.mutation({
+      query: ({ id, reason }) => ({
+        url: `partners/admin/${id}/revoke`,
+        method: "PATCH",
+        body: { reason },
+      }),
+      invalidatesTags: ["PartnerApplications", "AdminStats"],
     }),
     getHotelLocations: builder.query({
       query: () => "hotels/locations",
@@ -84,8 +191,57 @@ export const api = createApi({
       providesTags: (_res, _err, id) => [{ type: "Hotel", id }],
     }),
     getHotelAvailability: builder.query({
-      query: (id) => `hotels/${id}/availability`,
-      providesTags: (_res, _err, id) => [{ type: "Availability", id }],
+      query: (arg) => {
+        if (typeof arg === "string") return `hotels/${arg}/availability`;
+        const { id, checkIn, checkOut } = arg || {};
+        const params = {};
+        if (checkIn) params.checkIn = checkIn;
+        if (checkOut) params.checkOut = checkOut;
+        return { url: `hotels/${id}/availability`, params };
+      },
+      providesTags: (_res, _err, arg) => [
+        { type: "Availability", id: typeof arg === "string" ? arg : arg?.id },
+      ],
+    }),
+    getPartnerHotelInventory: builder.query({
+      query: ({ id, days = 14, startDate }) => {
+        const params = { days };
+        if (startDate) params.startDate = startDate;
+        return { url: `hotels/partner/${id}/inventory`, params };
+      },
+      providesTags: (_res, _err, { id }) => [
+        { type: "Availability", id },
+        "PartnerHotels",
+      ],
+    }),
+    updatePartnerRoomInventory: builder.mutation({
+      query: ({ id, roomTypes }) => ({
+        url: `hotels/partner/${id}/rooms`,
+        method: "PATCH",
+        body: { roomTypes },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        "PartnerHotels",
+        "PartnerStats",
+        "Hotels",
+        { type: "Hotel", id },
+        { type: "Availability", id },
+      ],
+    }),
+    createRoomBlock: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `hotels/partner/${id}/blocks`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_res, _err, { id }) => [{ type: "Availability", id }],
+    }),
+    deleteRoomBlock: builder.mutation({
+      query: ({ id, blockId }) => ({
+        url: `hotels/partner/${id}/blocks/${blockId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_res, _err, { id }) => [{ type: "Availability", id }],
     }),
     createHotel: builder.mutation({
       query: (hotel) => ({
@@ -145,6 +301,25 @@ export const api = createApi({
       query: () => "bookings",
       providesTags: ["Bookings"],
     }),
+    getPartnerBookings: builder.query({
+      query: () => "bookings/partner",
+      providesTags: ["PartnerBookings"],
+    }),
+    updateBookingStatusPartner: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `bookings/partner/${id}/status`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: [
+        "PartnerBookings",
+        "PartnerStats",
+        "PartnerFinance",
+        "Bookings",
+        "Availability",
+        "AdminStats",
+      ],
+    }),
     validatePromo: builder.mutation({
       query: (body) => ({
         url: "bookings/promo/validate",
@@ -181,10 +356,64 @@ export const api = createApi({
       invalidatesTags: ["Bookings", "Availability", "AdminStats"],
     }),
 
+    // Finance & Commission Ledgers
+    getPartnerFinanceSummary: builder.query({
+      query: () => "finance/partner/summary",
+      providesTags: ["PartnerFinance", "PartnerBookings"],
+    }),
+    getAdminFinanceSummary: builder.query({
+      query: () => "finance/admin/summary",
+      providesTags: ["AdminFinance", "Bookings"],
+    }),
+    updatePlatformCommissionSettings: builder.mutation({
+      query: (body) => ({
+        url: "finance/admin/settings",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["AdminFinance", "PartnerFinance"],
+    }),
+    updateHotelCommissionRate: builder.mutation({
+      query: ({ hotelId, commissionRate }) => ({
+        url: `finance/admin/hotels/${hotelId}/commission`,
+        method: "PATCH",
+        body: { commissionRate },
+      }),
+      invalidatesTags: ["AdminFinance", "PartnerFinance", "Hotels"],
+    }),
+    settleSingleBookingCommission: builder.mutation({
+      query: ({ id, commissionStatus, settlementReference }) => ({
+        url: `finance/admin/bookings/${id}/settle`,
+        method: "PATCH",
+        body: { commissionStatus, settlementReference },
+      }),
+      invalidatesTags: ["AdminFinance", "PartnerFinance", "Bookings", "PartnerStats"],
+    }),
+    settleHotelDueCommissions: builder.mutation({
+      query: ({ hotelId, settlementReference }) => ({
+        url: `finance/admin/hotels/${hotelId}/settle-due`,
+        method: "POST",
+        body: { settlementReference },
+      }),
+      invalidatesTags: ["AdminFinance", "PartnerFinance", "Bookings", "PartnerStats"],
+    }),
+
     // Reviews
     getReviewsByHotel: builder.query({
       query: (hotelId) => `reviews/hotel/${hotelId}`,
       providesTags: (_res, _err, hotelId) => [{ type: "Reviews", id: hotelId }],
+    }),
+    getPartnerReviews: builder.query({
+      query: () => "reviews/partner",
+      providesTags: ["Reviews"],
+    }),
+    replyToReview: builder.mutation({
+      query: ({ id, text }) => ({
+        url: `reviews/${id}/reply`,
+        method: "PATCH",
+        body: { text },
+      }),
+      invalidatesTags: ["Reviews"],
     }),
     upsertReview: builder.mutation({
       query: (body) => ({
@@ -251,9 +480,40 @@ export const api = createApi({
       query: () => "offers",
       providesTags: ["Offers"],
     }),
+    getOffersByHotel: builder.query({
+      query: (hotelId) => `offers/hotel/${hotelId}`,
+      providesTags: ["Offers", "PartnerOffers"],
+    }),
     getAdminOffers: builder.query({
       query: () => "offers/admin",
-      providesTags: ["Offers"],
+      providesTags: ["Offers", "PartnerOffers"],
+    }),
+    getPartnerOffers: builder.query({
+      query: () => "offers/partner",
+      providesTags: ["PartnerOffers"],
+    }),
+    createPartnerOffer: builder.mutation({
+      query: (body) => ({
+        url: "offers/partner",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["PartnerOffers", "Offers"],
+    }),
+    updatePartnerOffer: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `offers/partner/${id}`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["PartnerOffers", "Offers"],
+    }),
+    deletePartnerOffer: builder.mutation({
+      query: (id) => ({
+        url: `offers/partner/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["PartnerOffers", "Offers"],
     }),
     createOffer: builder.mutation({
       query: (body) => ({
@@ -349,10 +609,27 @@ export const api = createApi({
 
 export const {
   useGetHotelsQuery,
+  useGetAdminAllHotelsQuery,
+  useUpdateHotelApprovalMutation,
+  useGetPartnerHotelsQuery,
+  useGetPartnerStatsQuery,
+  useCreatePartnerHotelMutation,
+  useUpdatePartnerHotelMutation,
+  useDeletePartnerHotelMutation,
+  useTogglePartnerHotelListingMutation,
+  useGetMyPartnerStatusQuery,
+  useSubmitPartnerApplicationMutation,
+  useGetAdminPartnerApplicationsQuery,
+  useReviewPartnerApplicationMutation,
+  useRevokePartnerAccessMutation,
   useGetHotelLocationsQuery,
   useGetHotelsForSearchQueryQuery,
   useGetHotelByIdQuery,
   useGetHotelAvailabilityQuery,
+  useGetPartnerHotelInventoryQuery,
+  useUpdatePartnerRoomInventoryMutation,
+  useCreateRoomBlockMutation,
+  useDeleteRoomBlockMutation,
   useCreateHotelMutation,
   useUpdateHotelMutation,
   useDeleteHotelMutation,
@@ -362,11 +639,21 @@ export const {
   useGetBookingsbyUserIdQuery,
   useGetBookingsbyHotelIdQuery,
   useGetAllBookingsQuery,
+  useGetPartnerBookingsQuery,
+  useUpdateBookingStatusPartnerMutation,
   useValidatePromoMutation,
   useCreateBookingMutation,
   useCancelBookingMutation,
   useUpdateBookingStatusAdminMutation,
+  useGetPartnerFinanceSummaryQuery,
+  useGetAdminFinanceSummaryQuery,
+  useUpdatePlatformCommissionSettingsMutation,
+  useUpdateHotelCommissionRateMutation,
+  useSettleSingleBookingCommissionMutation,
+  useSettleHotelDueCommissionsMutation,
   useGetReviewsByHotelQuery,
+  useGetPartnerReviewsQuery,
+  useReplyToReviewMutation,
   useUpsertReviewMutation,
   useDeleteReviewMutation,
   useGetWishlistQuery,
@@ -375,7 +662,12 @@ export const {
   useGetAllContactsQuery,
   useUpdateContactStatusMutation,
   useGetOffersQuery,
+  useGetOffersByHotelQuery,
   useGetAdminOffersQuery,
+  useGetPartnerOffersQuery,
+  useCreatePartnerOfferMutation,
+  useUpdatePartnerOfferMutation,
+  useDeletePartnerOfferMutation,
   useCreateOfferMutation,
   useUpdateOfferMutation,
   useDeleteOfferMutation,

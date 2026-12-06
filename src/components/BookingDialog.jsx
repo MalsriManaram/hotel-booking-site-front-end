@@ -9,7 +9,7 @@ import {
   useCreateBookingMutation,
   useGetHotelAvailabilityQuery,
   useValidatePromoMutation,
-  useGetOffersQuery,
+  useGetOffersByHotelQuery,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { useUser } from "@clerk/clerk-react";
@@ -71,6 +71,7 @@ const bookingSchema = z
       .date({ required_error: "Please select a departure date" })
       .min(todayMidnight(), "Departure date cannot be in the past"),
     roomType: z.string().min(1, "Room type is required"),
+    roomsCount: z.coerce.number().min(1, "At least 1 room is required").default(1),
     adults: z.coerce.number().min(1, "At least 1 adult is required"),
     children: z.coerce.number().min(0, "Children count is required"),
     paymentMethod: z
@@ -101,39 +102,6 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
   const [validatePromo, { isLoading: isCheckingPromo }] =
     useValidatePromoMutation();
 
-  const { data: availability } = useGetHotelAvailabilityQuery(hotelId, {
-    skip: !hotelId,
-  });
-  const { data: offersData } = useGetOffersQuery();
-  const activeOffers = offersData?.offers || [];
-
-  const roomTypes = useMemo(() => {
-    if (availability?.roomTypes?.length) return availability.roomTypes;
-    if (hotel?.roomTypes?.length) return hotel.roomTypes;
-    const base = Number(hotel?.price) || 150;
-    return [
-      { type: "single", name: "Classic Single Room", price: base, totalRooms: 5 },
-      {
-        type: "double",
-        name: "Superior Double Room",
-        price: Math.round(base * 1.3),
-        totalRooms: 5,
-      },
-      {
-        type: "deluxe",
-        name: "Deluxe Panoramic Room",
-        price: Math.round(base * 1.65),
-        totalRooms: 3,
-      },
-      {
-        type: "suite",
-        name: "Executive Luxury Suite",
-        price: Math.round(base * 2.15),
-        totalRooms: 2,
-      },
-    ];
-  }, [availability, hotel]);
-
   const form = useForm({
     resolver: zodResolver(bookingSchema),
     defaultValues: {
@@ -144,12 +112,71 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
       arrivalDate: undefined,
       departureDate: undefined,
       roomType: defaultRoomType,
+      roomsCount: 1,
       adults: 2,
       children: 0,
       paymentMethod: "whatsapp",
       specialRequests: "",
     },
   });
+
+  const arrivalDate = form.watch("arrivalDate");
+  const departureDate = form.watch("departureDate");
+  const selectedRoomType = form.watch("roomType") || "single";
+  const roomsCount = Math.max(1, Number(form.watch("roomsCount")) || 1);
+
+  const checkInIso = arrivalDate ? format(arrivalDate, "yyyy-MM-dd") : undefined;
+  const checkOutIso = departureDate
+    ? format(departureDate, "yyyy-MM-dd")
+    : undefined;
+
+  const { data: availability } = useGetHotelAvailabilityQuery(
+    { id: hotelId, checkIn: checkInIso, checkOut: checkOutIso },
+    { skip: !hotelId }
+  );
+  const { data: offersData } = useGetOffersByHotelQuery(hotelId, {
+    skip: !hotelId,
+  });
+  const activeOffers = offersData?.offers || [];
+
+  const roomTypes = useMemo(() => {
+    const raw =
+      availability?.roomTypes?.length
+        ? availability.roomTypes
+        : hotel?.roomTypes?.length
+        ? hotel.roomTypes
+        : null;
+    if (raw) {
+      return raw
+        .filter((r) => r.isActive !== false)
+        .map((r) => ({ ...r, roomKey: r.roomKey || r.type }));
+    }
+    const base = Number(hotel?.price) || 150;
+    return [
+      { roomKey: "single", type: "single", name: "Classic Single Room", price: base, totalRooms: 5 },
+      {
+        roomKey: "double",
+        type: "double",
+        name: "Superior Double Room",
+        price: Math.round(base * 1.3),
+        totalRooms: 5,
+      },
+      {
+        roomKey: "deluxe",
+        type: "deluxe",
+        name: "Deluxe Panoramic Room",
+        price: Math.round(base * 1.65),
+        totalRooms: 3,
+      },
+      {
+        roomKey: "suite",
+        type: "suite",
+        name: "Executive Luxury Suite",
+        price: Math.round(base * 2.15),
+        totalRooms: 2,
+      },
+    ];
+  }, [availability, hotel]);
 
   // Pre-fill signed-in Clerk user details
   useEffect(() => {
@@ -170,17 +197,29 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
   useEffect(() => {
     if (defaultRoomType) {
       form.setValue("roomType", defaultRoomType);
-    } else if (roomTypes[0]?.type) {
-      form.setValue("roomType", roomTypes[0].type);
+    } else if (roomTypes[0]?.roomKey || roomTypes[0]?.type) {
+      form.setValue("roomType", roomTypes[0].roomKey || roomTypes[0].type);
     }
   }, [defaultRoomType, roomTypes, form]);
 
-  const arrivalDate = form.watch("arrivalDate");
-  const departureDate = form.watch("departureDate");
-  const selectedRoomType = form.watch("roomType") || "single";
-
   const selectedRoomObj =
-    roomTypes.find((r) => r.type === selectedRoomType) || roomTypes[0];
+    roomTypes.find(
+      (r) => (r.roomKey || r.type) === selectedRoomType || r.type === selectedRoomType
+    ) || roomTypes[0];
+  const selectedRoomKey = selectedRoomObj?.roomKey || selectedRoomObj?.type || "single";
+
+  const availableRoomsForSelection = useMemo(() => {
+    if (availability?.availableForRangeByRoomKey?.[selectedRoomKey] !== undefined) {
+      return availability.availableForRangeByRoomKey[selectedRoomKey];
+    }
+    return Number(selectedRoomObj?.totalRooms ?? 1);
+  }, [availability, selectedRoomKey, selectedRoomObj]);
+
+  useEffect(() => {
+    if (availableRoomsForSelection > 0 && roomsCount > availableRoomsForSelection) {
+      form.setValue("roomsCount", availableRoomsForSelection);
+    }
+  }, [availableRoomsForSelection, roomsCount, form]);
 
   const nights = useMemo(() => {
     if (!arrivalDate || !departureDate) return 0;
@@ -188,21 +227,25 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
     return diff > 0 ? diff : 0;
   }, [arrivalDate, departureDate]);
 
-  const subtotal = nights * (Number(selectedRoomObj?.price) || Number(hotel?.price) || 0);
+  const subtotal =
+    nights *
+    roomsCount *
+    (Number(selectedRoomObj?.price) || Number(hotel?.price) || 0);
   const discountAmount = useMemo(() => {
     if (!appliedPromo || subtotal <= 0) return 0;
     return Math.round(((subtotal * appliedPromo.discountPercent) / 100) * 100) / 100;
   }, [appliedPromo, subtotal]);
   const totalPrice = Math.max(0, subtotal - discountAmount);
 
-  // Compute unavailable dates for currently selected roomType
+  // Compute unavailable dates for currently selected room category
   const bookedDates = useMemo(() => {
     const rawKeys =
-      availability?.unavailableDatesByRoomType?.[selectedRoomType] ||
+      availability?.unavailableDatesByRoomType?.[selectedRoomKey] ||
+      availability?.unavailableDatesByRoomType?.[selectedRoomObj?.type] ||
       availability?.fullyBookedDates ||
       [];
     return rawKeys.map((iso) => new Date(`${iso}T00:00:00`));
-  }, [availability, selectedRoomType]);
+  }, [availability, selectedRoomKey, selectedRoomObj]);
 
   const isDateBooked = (date) =>
     bookedDates.some((b) => b.toDateString() === date.toDateString());
@@ -214,7 +257,9 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
       const res = await validatePromo({
         promoCode: promoInput.trim(),
         subtotal: subtotal || selectedRoomObj?.price || 100,
-        roomType: selectedRoomType,
+        roomType: selectedRoomObj?.type || selectedRoomType,
+        roomKey: selectedRoomKey,
+        hotelId,
         nights: nights || 1,
       }).unwrap();
       setAppliedPromo(res);
@@ -230,6 +275,9 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
       const result = await createBooking({
         hotelId,
         ...values,
+        roomKey: selectedRoomKey,
+        roomType: selectedRoomObj?.type || selectedRoomKey,
+        roomsCount: Number(values.roomsCount) || 1,
         arrivalDate: values.arrivalDate.toISOString(),
         departureDate: values.departureDate.toISOString(),
         promoCode: appliedPromo?.code || "",
@@ -241,6 +289,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
         whatsappOrderUrl: result.whatsappOrderUrl,
         totalPrice,
         nights,
+        roomsCount: Number(values.roomsCount) || 1,
         roomName: selectedRoomObj?.name,
       });
 
@@ -292,8 +341,9 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                 <strong>Hotel:</strong> {hotel?.name}
               </p>
               <p>
-                <strong>Room:</strong> {confirmedOrder.roomName} (
-                {confirmedOrder.nights} night{confirmedOrder.nights > 1 ? "s" : ""})
+                <strong>Room:</strong> {confirmedOrder.roomsCount || 1} ×{" "}
+                {confirmedOrder.roomName} ({confirmedOrder.nights} night
+                {confirmedOrder.nights > 1 ? "s" : ""})
               </p>
               <p>
                 <strong>Total Amount:</strong>{" "}
@@ -302,7 +352,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
               <p>
                 <strong>Checkout Method:</strong>{" "}
                 {confirmedOrder.booking?.paymentMethod === "whatsapp"
-                  ? "WhatsApp Store Instant Order"
+                  ? `Direct Hotel WhatsApp (${hotel?.name})`
                   : "Pay at Property"}
               </p>
             </div>
@@ -319,7 +369,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                     rel="noopener noreferrer"
                   >
                     <MessageCircle className="h-4 w-4" />
-                    Confirm Order on WhatsApp Store
+                    Message {hotel?.name} on WhatsApp
                   </a>
                 </Button>
               )}
@@ -383,7 +433,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                     <p className="font-semibold flex items-center gap-1">
                       <Tag className="h-3.5 w-3.5" /> Tap a Promo Code to Fill:
                     </p>
-                    {activeOffers.slice(0, 4).map((o) => (
+                    {activeOffers.slice(0, 6).map((o) => (
                       <button
                         key={o._id || o.code}
                         type="button"
@@ -391,10 +441,8 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                         className="block w-full text-left hover:underline"
                       >
                         • <strong>{o.code}</strong> — {o.discountPercent}% off
+                        {o.scope === "hotel" ? " [Hotel Exclusive]" : " [StayLux]"}
                         {o.minNights > 1 ? ` (${o.minNights}+ nights)` : ""}
-                        {o.allowedRoomTypes?.length
-                          ? ` (${o.allowedRoomTypes.join("/")})`
-                          : ""}
                       </button>
                     ))}
                   </div>
@@ -409,7 +457,8 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                   Book Your Stay — {hotel?.name}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
-                  Reserve instantly and confirm via StayLux WhatsApp Store or Pay on Arrival.
+                  Reserve instantly and connect directly with {hotel?.name}&apos;s
+                  WhatsApp reservations desk or choose Pay on Arrival.
                 </DialogDescription>
               </DialogHeader>
 
@@ -560,14 +609,29 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                     />
                   </div>
 
-                  {/* Room Type & Guest Counts */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {/* Room Category, Room Quantity & Guest Counts */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <FormField
                       name="roomType"
                       control={form.control}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Room Category</FormLabel>
+                          <div className="flex items-center justify-between">
+                            <FormLabel>Room Category</FormLabel>
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                availableRoomsForSelection === 0
+                                  ? "text-red-600"
+                                  : availableRoomsForSelection <= 2
+                                  ? "text-amber-600"
+                                  : "text-emerald-700"
+                              }`}
+                            >
+                              {availableRoomsForSelection === 0
+                                ? "Sold out for dates"
+                                : `${availableRoomsForSelection} available`}
+                            </span>
+                          </div>
                           <Select
                             value={field.value}
                             onValueChange={(val) => {
@@ -579,9 +643,50 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                               <SelectValue placeholder="Select room" />
                             </SelectTrigger>
                             <SelectContent>
-                              {roomTypes.map((rt) => (
-                                <SelectItem key={rt.type} value={rt.type}>
-                                  {rt.name} ({formatPrice(rt.price)})
+                              {roomTypes.map((rt) => {
+                                const rk = rt.roomKey || rt.type;
+                                const avail =
+                                  availability?.availableForRangeByRoomKey?.[rk] ??
+                                  rt.totalRooms;
+                                return (
+                                  <SelectItem key={rk} value={rk}>
+                                    {rt.name} ({formatPrice(rt.price)}) — {avail} left
+                                  </SelectItem>
+                                );
+                              })}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      name="roomsCount"
+                      control={form.control}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Number of Rooms</FormLabel>
+                          <Select
+                            value={String(field.value || 1)}
+                            onValueChange={(v) => field.onChange(Number(v))}
+                            disabled={availableRoomsForSelection === 0}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Rooms" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Array.from(
+                                {
+                                  length: Math.max(
+                                    1,
+                                    Math.min(10, availableRoomsForSelection || 1)
+                                  ),
+                                },
+                                (_, i) => i + 1
+                              ).map((num) => (
+                                <SelectItem key={num} value={String(num)}>
+                                  {num} {num === 1 ? "Room" : "Rooms"}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -590,7 +695,9 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                         </FormItem>
                       )}
                     />
+                  </div>
 
+                  <div className="grid grid-cols-2 gap-3">
                     <FormField
                       name="adults"
                       control={form.control}
@@ -605,7 +712,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                               <SelectValue placeholder="Adults" />
                             </SelectTrigger>
                             <SelectContent>
-                              {[1, 2, 3, 4, 5, 6].map((num) => (
+                              {[1, 2, 3, 4, 5, 6, 8, 10].map((num) => (
                                 <SelectItem key={num} value={String(num)}>
                                   {num} {num === 1 ? "Adult" : "Adults"}
                                 </SelectItem>
@@ -631,7 +738,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                               <SelectValue placeholder="Children" />
                             </SelectTrigger>
                             <SelectContent>
-                              {[0, 1, 2, 3, 4].map((num) => (
+                              {[0, 1, 2, 3, 4, 5, 6].map((num) => (
                                 <SelectItem key={num} value={String(num)}>
                                   {num} {num === 1 ? "Child" : "Children"}
                                 </SelectItem>
@@ -680,7 +787,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="whatsapp">
-                                WhatsApp Store Checkout (Instant)
+                                Hotel Direct WhatsApp (Instant)
                               </SelectItem>
                               <SelectItem value="pay_at_hotel">
                                 Pay at Property on Arrival
@@ -722,7 +829,8 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                       {nights > 0 ? (
                         <>
                           <p className="text-xs text-muted-foreground">
-                            {nights} night{nights > 1 ? "s" : ""} ×{" "}
+                            {roomsCount} room{roomsCount > 1 ? "s" : ""} × {nights} night
+                            {nights > 1 ? "s" : ""} ×{" "}
                             {formatPrice(selectedRoomObj?.price || hotel?.price)}
                             {discountAmount > 0 &&
                               ` − ${formatPrice(discountAmount)} (${appliedPromo?.code})`}
@@ -746,14 +854,14 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                       </DialogClose>
                       <Button
                         type="submit"
-                        disabled={isLoading}
+                        disabled={isLoading || availableRoomsForSelection === 0}
                         className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
                       >
                         <MessageCircle className="h-4 w-4" />
                         {isLoading
                           ? "Reserving..."
                           : form.watch("paymentMethod") === "whatsapp"
-                          ? "Reserve via WhatsApp Store"
+                          ? "Reserve & Chat with Hotel"
                           : "Confirm Reservation"}
                       </Button>
                     </div>

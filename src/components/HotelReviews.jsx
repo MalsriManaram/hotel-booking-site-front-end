@@ -317,6 +317,24 @@ const HotelReviews = ({ hotelId, hotelRating, hotelReviewsCount }) => {
                   <p className="text-sm text-gray-700 leading-relaxed">
                     {rev.comment}
                   </p>
+                  {rev.hotelReply?.text && (
+                    <div className="mt-2 rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 text-xs space-y-1">
+                      <p className="font-bold text-amber-950">
+                        Response from Hotel Management
+                        {rev.hotelReply.repliedAt && (
+                          <span className="font-normal text-amber-800 ml-2">
+                            •{" "}
+                            {new Date(
+                              rev.hotelReply.repliedAt
+                            ).toLocaleDateString()}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-neutral-800 leading-relaxed">
+                        {rev.hotelReply.text}
+                      </p>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))
