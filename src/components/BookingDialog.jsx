@@ -170,8 +170,10 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
   useEffect(() => {
     if (defaultRoomType) {
       form.setValue("roomType", defaultRoomType);
+    } else if (roomTypes[0]?.type) {
+      form.setValue("roomType", roomTypes[0].type);
     }
-  }, [defaultRoomType, form]);
+  }, [defaultRoomType, roomTypes, form]);
 
   const arrivalDate = form.watch("arrivalDate");
   const departureDate = form.watch("departureDate");

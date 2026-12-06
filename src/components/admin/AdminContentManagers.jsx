@@ -151,8 +151,18 @@ export function AdminHotelManager() {
                           {hotel.location}
                         </p>
                         <p className="text-sm font-semibold">
-                          {formatPrice(hotel.price)} / night •{" "}
+                          From {formatPrice(hotel.price)} / night •{" "}
                           {hotel.rating || "New"}★
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {hotel.roomTypes?.length || 0} room{" "}
+                          {(hotel.roomTypes?.length || 0) === 1
+                            ? "category"
+                            : "categories"}
+                          {hotel.coordinates?.lat != null &&
+                          hotel.coordinates?.lng != null
+                            ? " • Map pinned"
+                            : " • Auto-located map"}
                         </p>
                       </div>
 

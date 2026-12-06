@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,7 +43,13 @@ export default function HotelPage() {
     useToggleWishlistMutation();
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
-  const [preferredRoomType, setPreferredRoomType] = useState("single");
+  const [preferredRoomType, setPreferredRoomType] = useState("");
+
+  useEffect(() => {
+    if (hotel?.roomTypes?.length > 0 && !preferredRoomType) {
+      setPreferredRoomType(hotel.roomTypes[0].type);
+    }
+  }, [hotel, preferredRoomType]);
 
   const isSaved = (wishlistData?.hotelIds || []).includes(String(id));
 
@@ -353,6 +359,7 @@ export default function HotelPage() {
         <div className="space-y-4">
           <h2 className="font-display text-3xl font-bold">Location & Map</h2>
           <InteractiveMap
+            coordinates={hotel.coordinates}
             location={hotel.location}
             title={hotel.name}
             className="h-64"
