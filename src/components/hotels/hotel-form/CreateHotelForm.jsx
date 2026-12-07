@@ -3,19 +3,21 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { BedDouble, LocateFixed, MapPin, Plus, Trash2, X } from "lucide-react";
 import {
   useCreateHotelMutation,
   useUpdateHotelMutation,
   useCreatePartnerHotelMutation,
   useUpdatePartnerHotelMutation,
 } from "@/lib/api";
-import InteractiveMap, {
+import { compressImageFile } from "@/lib/imageUtils";
+import {
   extractCoordsFromMapInput,
   geocodeLocation,
   hasValidCoordinates,
-} from "@/components/InteractiveMap";
-
+} from "@/components/common/InteractiveMap";
+import GalleryUploader from "./GalleryUploader";
+import RoomCategoriesEditor, { ROOM_TYPE_OPTIONS } from "./RoomCategoriesEditor";
+import LocationPickerSection from "./LocationPickerSection";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -27,13 +29,6 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 const AVAILABLE_AMENITIES = [
   "Free Wi-Fi",
@@ -50,15 +45,15 @@ const AVAILABLE_AMENITIES = [
   "Coffee maker",
 ];
 
-const ROOM_TYPE_OPTIONS = [
-  { value: "single", label: "Single", defaultName: "Classic Single Room" },
-  { value: "double", label: "Double", defaultName: "Superior Double Room" },
-  { value: "twin", label: "Twin", defaultName: "Twin Standard Room" },
-  { value: "deluxe", label: "Deluxe", defaultName: "Deluxe Panoramic Room" },
-  { value: "suite", label: "Suite", defaultName: "Executive Luxury Suite" },
-  { value: "family", label: "Family", defaultName: "Family Connecting Room" },
-  { value: "villa", label: "Villa", defaultName: "Private Pool Villa" },
-  { value: "custom", label: "Custom", defaultName: "Signature Room" },
+const SUGGESTED_TAGS = [
+  "Romantic Escape",
+  "Waterfront View",
+  "City Center",
+  "Wellness & Retreat",
+  "Ultra Luxury",
+  "Great Value",
+  "Family Friendly",
+  "Heritage Boutique",
 ];
 
 const formSchema = z.object({
@@ -79,28 +74,6 @@ const formSchema = z.object({
   freeCancellationHours: z.coerce.number().min(0).default(48),
 });
 
-function compressImageFile(file, maxWidth = 1200, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Invalid image"));
-      img.onload = () => {
-        const scale = Math.min(1, maxWidth / img.width);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   const isEditMode = Boolean(initialData?._id);
   const isPartnerMode = mode === "partner";
@@ -115,22 +88,18 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
 
   const [previewSrc, setPreviewSrc] = useState(initialData?.image || "");
   const [selectedAmenities, setSelectedAmenities] = useState(
-    initialData?.amenities?.length
-      ? initialData.amenities
-      : [
-          "Free Wi-Fi",
-          "Restaurant",
-          "Flat-screen TV",
-          "Coffee maker",
-          "Air Conditioning",
-        ]
+    initialData?.amenities?.length ? initialData.amenities : []
   );
+  const [customAmenityInput, setCustomAmenityInput] = useState("");
+  const [selectedTags, setSelectedTags] = useState(
+    Array.isArray(initialData?.tags) ? initialData.tags : []
+  );
+  const [customTagInput, setCustomTagInput] = useState("");
   const [extraImages, setExtraImages] = useState(
     (initialData?.images || []).filter((u) => u && u !== initialData?.image)
   );
   const [extraImageInput, setExtraImageInput] = useState("");
 
-  // Dynamic Room Categories connected to the hotel's starting price
   const [roomCategories, setRoomCategories] = useState(() => {
     if (initialData?.roomTypes?.length > 0) {
       return initialData.roomTypes.map((r) => ({
@@ -165,16 +134,11 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     ];
   });
 
-  // Dynamic Map Location Coordinates
   const [latInput, setLatInput] = useState(
-    initialData?.coordinates?.lat != null
-      ? String(initialData.coordinates.lat)
-      : ""
+    initialData?.coordinates?.lat != null ? String(initialData.coordinates.lat) : ""
   );
   const [lngInput, setLngInput] = useState(
-    initialData?.coordinates?.lng != null
-      ? String(initialData.coordinates.lng)
-      : ""
+    initialData?.coordinates?.lng != null ? String(initialData.coordinates.lng) : ""
   );
   const [mapLinkInput, setMapLinkInput] = useState("");
   const [isLocating, setIsLocating] = useState(false);
@@ -206,11 +170,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       setPreviewSrc("");
       return;
     }
-    if (/^data:|^https?:\/\//i.test(watchedImage)) {
-      setPreviewSrc(watchedImage);
-    } else {
-      setPreviewSrc("");
-    }
+    setPreviewSrc(/^data:|^https?:\/\//i.test(watchedImage) ? watchedImage : "");
   }, [watchedImage]);
 
   const startingPrice = useMemo(() => {
@@ -228,7 +188,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   }, [latInput, lngInput]);
 
   const handleFileChange = async (file) => {
-    if (!file) return;
     try {
       const dataUrl = await compressImageFile(file);
       setValue("image", dataUrl, { shouldValidate: true, shouldDirty: true });
@@ -246,6 +205,30 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     );
   };
 
+  const addCustomAmenity = () => {
+    const clean = customAmenityInput.trim();
+    if (!clean) return;
+    if (!selectedAmenities.includes(clean)) {
+      setSelectedAmenities((prev) => [...prev, clean]);
+    }
+    setCustomAmenityInput("");
+  };
+
+  const toggleTag = (tag) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  };
+
+  const addCustomTag = () => {
+    const clean = customTagInput.trim();
+    if (!clean) return;
+    if (!selectedTags.includes(clean)) {
+      setSelectedTags((prev) => [...prev, clean]);
+    }
+    setCustomTagInput("");
+  };
+
   const addExtraImage = () => {
     const trimmed = extraImageInput.trim();
     if (!trimmed) return;
@@ -255,7 +238,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     setExtraImageInput("");
   };
 
-  // Room category helpers
   const updateRoomCategory = (idx, field, value) => {
     setRoomCategories((prev) =>
       prev.map((item, i) => {
@@ -283,7 +265,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     const usedTypes = new Set(roomCategories.map((r) => r.type));
     const nextOpt =
       ROOM_TYPE_OPTIONS.find((o) => !usedTypes.has(o.value)) ||
-      ROOM_TYPE_OPTIONS[0];
+      ROOM_TYPE_OPTIONS[3];
     const suggestedPrice =
       startingPrice > 0 ? Math.round(startingPrice * 1.5) : 220;
 
@@ -291,7 +273,11 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       ...prev,
       {
         type: nextOpt.value,
-        name: nextOpt.defaultName,
+        name: `${nextOpt.defaultName}${
+          prev.some((p) => p.name === nextOpt.defaultName)
+            ? ` ${prev.length + 1}`
+            : ""
+        }`,
         price: String(suggestedPrice),
         capacityAdults: nextOpt.value === "suite" ? "4" : "2",
         capacityChildren: "2",
@@ -308,7 +294,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     setRoomCategories((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // Map picker helpers
   const handleLocateFromAddress = async () => {
     const query = [watchedName, watchedLocation].filter(Boolean).join(", ");
     if (!query.trim()) {
@@ -349,7 +334,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   };
 
   const onSubmit = async (values) => {
-    // Validate room categories (hotels can define multiple categories of any type, e.g., multiple Deluxe rooms)
     const normalizedRooms = roomCategories.map((r) => ({
       ...(r.roomKey ? { roomKey: r.roomKey } : {}),
       type: r.type,
@@ -379,14 +363,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       return;
     }
 
-    // Auto-geocode once on submit if admin didn't manually pin coordinates yet
-    let finalCoords = liveCoordinates;
-    if (!finalCoords && values.location) {
-      finalCoords = await geocodeLocation(values.location);
-    }
-
-    const lowestRoomPrice = Math.min(...normalizedRooms.map((r) => r.price));
-
     const cleanWhatsapp = (values.whatsappNumber || "").replace(/[^0-9+]/g, "");
     if (isPartnerMode && cleanWhatsapp.replace(/[^0-9]/g, "").length < 7) {
       toast.error(
@@ -395,18 +371,24 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       return;
     }
 
+    let finalCoords = liveCoordinates;
+    if (!finalCoords && values.location) {
+      finalCoords = await geocodeLocation(values.location);
+    }
+
     const payload = {
       name: values.name,
       location: values.location,
       image: values.image,
       images: [values.image, ...extraImages],
-      price: lowestRoomPrice,
+      price: Math.min(...normalizedRooms.map((r) => r.price)),
       roomTypes: normalizedRooms,
       coordinates: finalCoords
         ? { lat: Number(finalCoords.lat), lng: Number(finalCoords.lng) }
         : null,
       description: values.description,
       amenities: selectedAmenities,
+      tags: selectedTags,
       whatsappNumber: cleanWhatsapp,
       contactEmail: values.contactEmail || "",
       contactPhone: values.contactPhone || "",
@@ -442,14 +424,14 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
         reset();
         setPreviewSrc("");
         setExtraImages([]);
+        setSelectedAmenities([]);
+        setSelectedTags([]);
         setLatInput("");
         setLngInput("");
       }
       if (onSuccess) onSuccess();
     } catch (err) {
-      toast.error(err?.data?.message || "Failed to save hotel", {
-        id: toastId,
-      });
+      toast.error(err?.data?.message || "Failed to save hotel", { id: toastId });
     }
   };
 
@@ -458,7 +440,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
-            {/* Left Column: Basic Details & Policies */}
+            {/* Left Column: Basic Details, Direct Contact, Policies & Amenities */}
             <div className="space-y-4">
               <FormField
                 control={form.control}
@@ -481,10 +463,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                   <FormItem>
                     <FormLabel>Location (City, Country)</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder="e.g. Colombo, Sri Lanka"
-                        {...field}
-                      />
+                      <Input placeholder="e.g. Colombo, Sri Lanka" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -509,7 +488,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                 )}
               />
 
-              {/* Hotel Contact & Direct WhatsApp Desk */}
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
                   Hotel Direct Reservation Desk
@@ -525,10 +503,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                           {isPartnerMode ? "*" : "(with country code)"}
                         </FormLabel>
                         <FormControl>
-                          <Input
-                            placeholder="e.g. +94771234567"
-                            {...field}
-                          />
+                          <Input placeholder="e.g. +94771234567" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -539,9 +514,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                     name="contactPhone"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-xs">
-                          Front Desk Phone
-                        </FormLabel>
+                        <FormLabel className="text-xs">Front Desk Phone</FormLabel>
                         <FormControl>
                           <Input placeholder="+94112345678" {...field} />
                         </FormControl>
@@ -571,7 +544,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                 />
               </div>
 
-              {/* Policies */}
               <div className="grid grid-cols-3 gap-3">
                 <FormField
                   control={form.control}
@@ -611,11 +583,12 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                 />
               </div>
 
-              {/* Amenities */}
               <div>
                 <FormLabel className="block mb-2">Amenities</FormLabel>
                 <div className="flex flex-wrap gap-1.5">
-                  {AVAILABLE_AMENITIES.map((am) => {
+                  {Array.from(
+                    new Set([...AVAILABLE_AMENITIES, ...selectedAmenities])
+                  ).map((am) => {
                     const selected = selectedAmenities.includes(am);
                     return (
                       <button
@@ -633,359 +606,117 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                     );
                   })}
                 </div>
-              </div>
-            </div>
-
-            {/* Right Column: Cover Image & Extra Gallery */}
-            <div className="space-y-4">
-              <FormField
-                control={form.control}
-                name="image"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Cover Image (URL or File Upload)</FormLabel>
-                    <FormControl>
-                      <div className="flex gap-2">
-                        <Input
-                          placeholder="https://example.com/hotel-cover.jpg"
-                          {...field}
-                        />
-                        <label className="inline-flex items-center px-3 py-2 bg-white border rounded-md cursor-pointer hover:bg-neutral-50 shrink-0">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="sr-only"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) handleFileChange(file);
-                            }}
-                          />
-                          <span className="text-sm font-medium">Upload</span>
-                        </label>
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="rounded-xl border p-3 flex items-center gap-4 bg-neutral-50/70">
-                {previewSrc ? (
-                  <img
-                    src={previewSrc}
-                    alt="Cover preview"
-                    className="h-36 w-48 object-cover rounded-lg shrink-0"
-                  />
-                ) : (
-                  <div className="h-36 w-48 rounded-lg bg-muted flex items-center justify-center text-sm text-muted-foreground shrink-0">
-                    Cover Preview
-                  </div>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  Uploaded photos are automatically compressed for fast gallery
-                  loading.
-                </p>
-              </div>
-
-              <div>
-                <FormLabel className="block mb-1.5">
-                  Additional Gallery Image URLs (Optional)
-                </FormLabel>
-                <div className="flex gap-2">
+                <div className="flex gap-2 mt-2">
                   <Input
-                    value={extraImageInput}
-                    onChange={(e) => setExtraImageInput(e.target.value)}
-                    placeholder="https://example.com/room-photo.jpg"
+                    value={customAmenityInput}
+                    onChange={(e) => setCustomAmenityInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCustomAmenity();
+                      }
+                    }}
+                    placeholder="Add custom amenity (e.g. Butler Service)..."
+                    className="h-8 text-xs"
                   />
                   <Button
                     type="button"
+                    size="sm"
                     variant="outline"
-                    onClick={addExtraImage}
-                    className="gap-1 shrink-0"
+                    onClick={addCustomAmenity}
+                    className="h-8 text-xs shrink-0"
                   >
-                    <Plus className="h-4 w-4" /> Add
+                    Add
                   </Button>
                 </div>
+              </div>
 
-                {extraImages.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    {extraImages.map((imgUrl, idx) => (
-                      <div
-                        key={idx}
-                        className="relative w-20 h-16 rounded-lg overflow-hidden border"
-                      >
-                        <img
-                          src={imgUrl}
-                          alt={`Gallery ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
+              <div>
+                <FormLabel className="block mb-2">
+                  Property Highlight Tags (displayed on cards &amp; banner)
+                </FormLabel>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.from(new Set([...SUGGESTED_TAGS, ...selectedTags])).map(
+                    (tag) => {
+                      const selected = selectedTags.includes(tag);
+                      return (
                         <button
+                          key={tag}
                           type="button"
-                          onClick={() =>
-                            setExtraImages((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                          className="absolute top-1 right-1 bg-black/75 text-white rounded-full p-0.5"
+                          onClick={() => toggleTag(tag)}
+                          className={`text-xs px-2.5 py-1.5 rounded-full border transition-colors ${
+                            selected
+                              ? "bg-amber-500 text-neutral-950 border-amber-500 font-semibold"
+                              : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
+                          }`}
                         >
-                          <X className="h-3 w-3" />
+                          {selected ? `✓ ${tag}` : tag}
                         </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Dynamic Room Categories Connected to Hotel Starting Price */}
-          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4 md:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="font-bold text-base flex items-center gap-2">
-                  <BedDouble className="h-4 w-4 text-amber-600" />
-                  Room Categories & Nightly Pricing (USD)
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Hotel starting price is automatically synced to your lowest
-                  room rate:{" "}
-                  <strong className="text-neutral-950">
-                    {startingPrice > 0 ? `$${startingPrice} / night` : "—"}
-                  </strong>
-                </p>
-              </div>
-              {roomCategories.length < 4 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={addRoomCategory}
-                  className="gap-1.5 bg-white shrink-0"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add Room Category
-                </Button>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              {roomCategories.map((room, idx) => (
-                <div
-                  key={idx}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-white p-3 rounded-xl border border-neutral-200"
-                >
-                  <div className="sm:col-span-2">
-                    <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                      Category
-                    </label>
-                    <Select
-                      value={room.type}
-                      onValueChange={(val) =>
-                        updateRoomCategory(idx, "type", val)
-                      }
-                    >
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ROOM_TYPE_OPTIONS.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                      Display Name
-                    </label>
-                    <Input
-                      className="h-9 text-xs"
-                      value={room.name}
-                      onChange={(e) =>
-                        updateRoomCategory(idx, "name", e.target.value)
-                      }
-                      placeholder="Deluxe Ocean Room"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                      Price (USD)
-                    </label>
-                    <Input
-                      type="number"
-                      min="1"
-                      className="h-9 text-xs"
-                      value={room.price}
-                      onChange={(e) =>
-                        updateRoomCategory(idx, "price", e.target.value)
-                      }
-                      placeholder="180"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-1">
-                    <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                      Adults
-                    </label>
-                    <Input
-                      type="number"
-                      min="1"
-                      max="10"
-                      className="h-9 text-xs px-2"
-                      value={room.capacityAdults}
-                      onChange={(e) =>
-                        updateRoomCategory(
-                          idx,
-                          "capacityAdults",
-                          e.target.value
-                        )
-                      }
-                    />
-                  </div>
-
-                  <div className="sm:col-span-1">
-                    <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                      Kids
-                    </label>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="10"
-                      className="h-9 text-xs px-2"
-                      value={room.capacityChildren}
-                      onChange={(e) =>
-                        updateRoomCategory(
-                          idx,
-                          "capacityChildren",
-                          e.target.value
-                        )
-                      }
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                      Rooms Count
-                    </label>
-                    <Input
-                      type="number"
-                      min="1"
-                      className="h-9 text-xs"
-                      value={room.totalRooms}
-                      onChange={(e) =>
-                        updateRoomCategory(idx, "totalRooms", e.target.value)
-                      }
-                    />
-                  </div>
-
-                  <div className="sm:col-span-1 flex justify-end">
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => removeRoomCategory(idx)}
-                      className="h-9 w-9 text-neutral-400 hover:text-red-600"
-                      title="Remove category"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+                      );
+                    }
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Dynamic Hotel Map Location Picker */}
-          <div className="rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4 md:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="font-bold text-base flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-amber-600" />
-                  Hotel Map Location
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Auto-locate from the hotel address, paste a Google Maps link,
-                  or enter exact Latitude & Longitude.
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isLocating}
-                onClick={handleLocateFromAddress}
-                className="gap-1.5 bg-white shrink-0"
-              >
-                <LocateFixed className="h-3.5 w-3.5 text-amber-600" />
-                {isLocating ? "Locating..." : "Locate from Address"}
-              </Button>
-            </div>
-
-            <div className="grid md:grid-cols-2 gap-4 items-start">
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold block mb-1">
-                      Latitude
-                    </label>
-                    <Input
-                      type="number"
-                      step="any"
-                      value={latInput}
-                      onChange={(e) => setLatInput(e.target.value)}
-                      placeholder="e.g. 6.9271"
-                      className="bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold block mb-1">
-                      Longitude
-                    </label>
-                    <Input
-                      type="number"
-                      step="any"
-                      value={lngInput}
-                      onChange={(e) => setLngInput(e.target.value)}
-                      placeholder="e.g. 79.8612"
-                      className="bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Paste Google Maps Link or &ldquo;lat, lng&rdquo;
-                  </label>
-                  <div className="flex gap-2">
-                    <Input
-                      value={mapLinkInput}
-                      onChange={(e) => setMapLinkInput(e.target.value)}
-                      placeholder="https://maps.google.com/@6.9271,79.8612,15z"
-                      className="bg-white text-xs"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={handleApplyMapLink}
-                    >
-                      Extract
-                    </Button>
-                  </div>
+                <div className="flex gap-2 mt-2">
+                  <Input
+                    value={customTagInput}
+                    onChange={(e) => setCustomTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCustomTag();
+                      }
+                    }}
+                    placeholder="Add custom tag (e.g. Tea Country Escape)..."
+                    className="h-8 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={addCustomTag}
+                    className="h-8 text-xs shrink-0"
+                  >
+                    Add
+                  </Button>
                 </div>
               </div>
-
-              <InteractiveMap
-                coordinates={liveCoordinates}
-                location={watchedLocation}
-                title={watchedName || "Property Map Preview"}
-                className="h-44"
-              />
             </div>
+
+            {/* Right Column: Cover Image & Gallery */}
+            <GalleryUploader
+              control={form.control}
+              previewSrc={previewSrc}
+              onFileChange={handleFileChange}
+              extraImages={extraImages}
+              setExtraImages={setExtraImages}
+              extraImageInput={extraImageInput}
+              setExtraImageInput={setExtraImageInput}
+              onAddExtraImage={addExtraImage}
+            />
           </div>
+
+          <RoomCategoriesEditor
+            roomCategories={roomCategories}
+            startingPrice={startingPrice}
+            onAdd={addRoomCategory}
+            onUpdate={updateRoomCategory}
+            onRemove={removeRoomCategory}
+          />
+
+          <LocationPickerSection
+            latInput={latInput}
+            setLatInput={setLatInput}
+            lngInput={lngInput}
+            setLngInput={setLngInput}
+            mapLinkInput={mapLinkInput}
+            setMapLinkInput={setMapLinkInput}
+            liveCoordinates={liveCoordinates}
+            watchedLocation={watchedLocation}
+            watchedName={watchedName}
+            isLocating={isLocating}
+            onLocateFromAddress={handleLocateFromAddress}
+            onApplyMapLink={handleApplyMapLink}
+          />
 
           <div className="flex justify-end pt-2">
             <Button type="submit" disabled={isSaving} className="px-7">

@@ -1,12 +1,20 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router";
 import { ArrowRight, Compass, Gift, ShieldCheck, Sparkles } from "lucide-react";
-import Hero from "@/components/Hero";
-import HotelListings from "@/components/HotelListings";
+import Hero from "@/components/home/Hero";
+import HotelListings from "@/components/home/HotelListings";
+import { useGetHotelFiltersQuery } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import coverImage from "/assets/hero/cover_image.jpg";
 
 const HomePage = () => {
+  const { data: filtersData } = useGetHotelFiltersQuery();
+  const maxDiscount = Number(filtersData?.maxActiveDiscount) || 0;
+  const cancelHours = filtersData?.commonCancellationHours;
+  const activeDestinationsCount = Math.max(
+    0,
+    (filtersData?.locations?.length || 1) - 1
+  );
   return (
     <main>
       {/* Contained Hero Section with Dark Fallback & Editorial Gradient Scrim */}
@@ -48,12 +56,22 @@ const HomePage = () => {
               Tailored Destinations, Member Offers & Instant WhatsApp Booking
             </h2>
             <p className="text-sm md:text-base text-neutral-300 max-w-2xl leading-relaxed">
-              Explore curated city guides across Europe, Asia-Pacific, and Sri Lanka, unlock up to 20% off with seasonal privilege codes, and confirm your suite in seconds with zero upfront card friction.
+              Explore curated city guides across{" "}
+              {activeDestinationsCount > 0
+                ? `${activeDestinationsCount} destinations`
+                : "our curated destinations"}
+              {maxDiscount > 0
+                ? `, unlock up to ${maxDiscount}% off with active privilege codes`
+                : ", unlock exclusive member privileges"}
+              , and confirm your suite in seconds directly with each hotel.
             </p>
             <div className="flex flex-wrap gap-6 pt-2 text-xs text-neutral-300">
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-amber-400" /> 48h Free Cancellation
-              </span>
+              {cancelHours > 0 && (
+                <span className="flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-amber-400" /> {cancelHours}h
+                  Free Cancellation
+                </span>
+              )}
               <span className="flex items-center gap-1.5">
                 <Sparkles className="h-4 w-4 text-amber-400" /> AI-Matched Sanctuaries
               </span>

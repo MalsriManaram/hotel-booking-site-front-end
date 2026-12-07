@@ -2,14 +2,18 @@
 // Extracts hard constraints (destination, price, rating, amenities) so they can be
 // shown as editable filters, and returns the leftover "vibe" text for semantic search.
 
-const AMENITY_PATTERNS = [
-  { label: "Free Wi-Fi", re: /\b(?:free\s+)?wi[\s-]?fi\b|\binternet\b/gi },
-  { label: "Swimming Pool", re: /\b(?:swimming\s+)?pool\b/gi },
-  { label: "Spa & Wellness", re: /\bspa\b|\bwellness\b|\bmassage\b/gi },
-  { label: "Restaurant", re: /\brestaurant\b|\bdining\b|\bbreakfast\b/gi },
-  { label: "Airport Shuttle", re: /\b(?:airport\s+)?shuttle\b|\bairport\s+transfer\b/gi },
-  { label: "Air Conditioning", re: /\bair[\s-]?condition(?:ing|ed)?\b/gi },
-  { label: "Coffee maker", re: /\bcoffee(?:\s+maker)?\b/gi },
+const SYNONYM_PATTERNS = [
+  { keywords: ["free wi-fi", "wifi", "wi-fi"], re: /\b(?:free\s+)?wi[\s-]?fi\b|\binternet\b/gi },
+  { keywords: ["swimming pool", "infinity pool", "pool"], re: /\b(?:swimming\s+|infinity\s+)?pool\b/gi },
+  { keywords: ["spa & wellness", "spa"], re: /\bspa\b|\bwellness\b|\bmassage\b/gi },
+  { keywords: ["restaurant", "fine dining"], re: /\brestaurant\b|\bdining\b|\bbreakfast\b/gi },
+  { keywords: ["airport shuttle"], re: /\b(?:airport\s+)?shuttle\b|\bairport\s+transfer\b/gi },
+  { keywords: ["air conditioning"], re: /\bair[\s-]?condition(?:ing|ed)?\b/gi },
+  { keywords: ["coffee maker"], re: /\bcoffee(?:\s+maker)?\b/gi },
+  { keywords: ["beach access", "private beach"], re: /\bbeach(?:\s+access)?\b/gi },
+  { keywords: ["fitness center", "gym"], re: /\b(?:fitness\s+center|gym)\b/gi },
+  { keywords: ["free parking", "parking"], re: /\b(?:free\s+)?parking\b/gi },
+  { keywords: ["rooftop bar", "bar"], re: /\brooftop\s+bar\b/gi },
 ];
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -28,7 +32,7 @@ export function buildLocationLookup(hotels = []) {
   return lookup;
 }
 
-export function parseHotelQuery(rawText, locationLookup = {}) {
+export function parseHotelQuery(rawText, locationLookup = {}, knownAmenities = []) {
   let text = ` ${String(rawText || "").trim()} `;
   const result = {
     location: null,
@@ -80,15 +84,38 @@ export function parseHotelQuery(rawText, locationLookup = {}) {
     strip(/\b(?:top|best|highest|highly)[\s-]?rated\b/gi);
   }
 
-  // Amenities
-  for (const item of AMENITY_PATTERNS) {
+  // Amenities: match dynamically against live DB amenities first, then synonym patterns
+  const dbAmenities = Array.isArray(knownAmenities) ? knownAmenities : [];
+  const sortedDbAmenities = [...dbAmenities].sort((a, b) => b.length - a.length);
+  const matchedAmenities = new Set();
+
+  for (const dbAm of sortedDbAmenities) {
+    const clean = String(dbAm || "").trim();
+    if (clean.length < 3) continue;
+    const directRe = new RegExp(`\\b${escapeRegex(clean)}\\b`, "gi");
+    if (directRe.test(text)) {
+      matchedAmenities.add(clean);
+      strip(new RegExp(`\\b${escapeRegex(clean)}\\b`, "gi"));
+    }
+  }
+
+  for (const item of SYNONYM_PATTERNS) {
     item.re.lastIndex = 0;
     if (item.re.test(text)) {
-      result.amenities.push(item.label);
+      const dbMatch = dbAmenities.find((am) =>
+        item.keywords.some((kw) => String(am).toLowerCase().includes(kw))
+      );
+      if (dbMatch) {
+        matchedAmenities.add(dbMatch);
+      } else if (dbAmenities.length === 0) {
+        matchedAmenities.add(item.keywords[0]);
+      }
       item.re.lastIndex = 0;
       strip(item.re);
     }
   }
+
+  result.amenities = Array.from(matchedAmenities);
 
   // Destination: longest known place name mentioned
   const places = Object.keys(locationLookup).sort((a, b) => b.length - a.length);

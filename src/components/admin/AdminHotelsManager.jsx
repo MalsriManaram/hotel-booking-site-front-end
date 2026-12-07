@@ -1,0 +1,302 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { toast } from "sonner";
+import {
+  CheckCircle2,
+  Edit3,
+  Eye,
+  Plus,
+  ShieldBan,
+  Trash2,
+  XCircle,
+} from "lucide-react";
+import {
+  useGetAdminAllHotelsQuery,
+  useDeleteHotelMutation,
+  useUpdateHotelApprovalMutation,
+} from "@/lib/api";
+import { useCurrency } from "@/lib/currency";
+import CreateHotelForm from "@/components/hotels/hotel-form/CreateHotelForm";
+import { CardsGridSkeleton } from "@/components/common/skeletons";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
+
+export default function AdminHotelsManager() {
+  const [creatingHotel, setCreatingHotel] = useState(false);
+  const [hotelFilter, setHotelFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [editingHotel, setEditingHotel] = useState(null);
+
+  const { formatPrice } = useCurrency();
+  const [deleteHotel] = useDeleteHotelMutation();
+  const [updateApproval] = useUpdateHotelApprovalMutation();
+  const { data: hotelsData = [], isLoading } = useGetAdminAllHotelsQuery();
+
+  const hotelList = Array.isArray(hotelsData)
+    ? hotelsData
+    : hotelsData?.hotels || [];
+
+  const handleDeleteHotel = async (id, name) => {
+    try {
+      await deleteHotel(id).unwrap();
+      toast.success(`Deleted ${name}`);
+    } catch {
+      toast.error("Failed to delete hotel");
+    }
+  };
+
+  const handleApproval = async (hotel, approvalStatus) => {
+    let rejectionReason = "";
+    if (approvalStatus === "rejected" || approvalStatus === "suspended") {
+      rejectionReason =
+        window.prompt(
+          `Optional reason for marking "${hotel.name}" as ${approvalStatus}:`
+        ) || "";
+    }
+    try {
+      await updateApproval({
+        id: hotel._id,
+        approvalStatus,
+        rejectionReason,
+      }).unwrap();
+      toast.success(`${hotel.name} marked as ${approvalStatus}`);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to update hotel status");
+    }
+  };
+
+  const filteredHotels = hotelList.filter((h) => {
+    const matchesText =
+      h.name?.toLowerCase().includes(hotelFilter.toLowerCase()) ||
+      h.location?.toLowerCase().includes(hotelFilter.toLowerCase());
+    if (!matchesText) return false;
+    if (statusFilter === "ALL") return true;
+    return (h.approvalStatus || "approved") === statusFilter;
+  });
+
+  const pendingCount = hotelList.filter(
+    (h) => h.approvalStatus === "pending"
+  ).length;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <p className="text-sm text-muted-foreground">
+          Review partner submissions, approve live listings, or manage platform
+          properties.
+          {pendingCount > 0 && (
+            <span className="ml-2 font-semibold text-amber-700">
+              ({pendingCount} awaiting approval)
+            </span>
+          )}
+        </p>
+        <Button onClick={() => setCreatingHotel(true)} className="gap-1.5 shrink-0">
+          <Plus className="h-4 w-4" /> New Hotel
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          value={hotelFilter}
+          onChange={(e) => setHotelFilter(e.target.value)}
+          placeholder="Search hotels by name or destination..."
+          className="max-w-sm"
+        />
+        {["ALL", "pending", "approved", "rejected", "suspended"].map((st) => (
+          <Button
+            key={st}
+            size="sm"
+            variant={statusFilter === st ? "default" : "outline"}
+            onClick={() => setStatusFilter(st)}
+            className="capitalize"
+          >
+            {st === "ALL" ? "All" : st}
+          </Button>
+        ))}
+      </div>
+
+      {isLoading ? (
+        <CardsGridSkeleton count={4} columns={2} />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredHotels.map((hotel) => {
+            const st = hotel.approvalStatus || "approved";
+            const stColor =
+              st === "approved"
+                ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                : st === "pending"
+                ? "bg-amber-100 text-amber-800 border-amber-200"
+                : st === "rejected"
+                ? "bg-red-100 text-red-800 border-red-200"
+                : "bg-neutral-200 text-neutral-800";
+
+            return (
+              <Card key={hotel._id} className="rounded-2xl overflow-hidden">
+                <CardContent className="p-4 flex gap-4 items-start">
+                  <img
+                    src={hotel.image}
+                    alt={hotel.name}
+                    className="w-24 h-24 rounded-xl object-cover shrink-0"
+                  />
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h3 className="font-bold text-base truncate">
+                        {hotel.name}
+                      </h3>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] capitalize ${stColor}`}
+                      >
+                        {st}
+                      </Badge>
+                      {hotel.ownerId && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          Partner
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {hotel.location}
+                    </p>
+                    <p className="text-sm font-semibold">
+                      From {formatPrice(hotel.price)} / night •{" "}
+                      {hotel.rating || "New"}★
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {hotel.roomTypes?.length || 0} room{" "}
+                      {(hotel.roomTypes?.length || 0) === 1
+                        ? "category"
+                        : "categories"}
+                      {hotel.whatsappNumber ? ` • WA: ${hotel.whatsappNumber}` : ""}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {st !== "approved" && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleApproval(hotel, "approved")}
+                          className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                        >
+                          <CheckCircle2 className="h-3 w-3" /> Approve
+                        </Button>
+                      )}
+                      {st === "pending" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleApproval(hotel, "rejected")}
+                          className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50 gap-1"
+                        >
+                          <XCircle className="h-3 w-3" /> Reject
+                        </Button>
+                      )}
+                      {st === "approved" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleApproval(hotel, "suspended")}
+                          className="h-7 text-xs text-amber-700 gap-1"
+                        >
+                          <ShieldBan className="h-3 w-3" /> Suspend
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Button size="sm" variant="ghost" asChild className="gap-1">
+                      <Link to={`/hotels/${hotel._id}`}>
+                        <Eye className="h-3.5 w-3.5" /> Preview
+                      </Link>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditingHotel(hotel)}
+                      className="gap-1"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" /> Edit
+                    </Button>
+
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button size="sm" variant="destructive" className="gap-1">
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete {hotel.name}?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This permanently removes the hotel listing and its AI
+                            search vector.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() =>
+                              handleDeleteHotel(hotel._id, hotel.name)
+                            }
+                          >
+                            Delete Hotel
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={creatingHotel} onOpenChange={setCreatingHotel}>
+        <DialogContent className="max-w-4xl w-11/12 max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Create Property</DialogTitle>
+          </DialogHeader>
+          {creatingHotel && (
+            <CreateHotelForm onSuccess={() => setCreatingHotel(false)} />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(editingHotel)}
+        onOpenChange={(open) => !open && setEditingHotel(null)}
+      >
+        <DialogContent className="max-w-4xl w-11/12 max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Property — {editingHotel?.name}</DialogTitle>
+          </DialogHeader>
+          {editingHotel && (
+            <CreateHotelForm
+              initialData={editingHotel}
+              onSuccess={() => setEditingHotel(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

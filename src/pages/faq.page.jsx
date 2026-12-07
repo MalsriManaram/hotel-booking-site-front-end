@@ -7,7 +7,7 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { useGetFaqsQuery } from "@/lib/api";
+import { useGetFaqsQuery, useGetSiteContentQuery } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,11 @@ const FaqPage = () => {
   const [openIndex, setOpenIndex] = useState(0);
 
   const { data, isLoading } = useGetFaqsQuery();
+  const { data: siteContent } = useGetSiteContentQuery();
+  const whatsappDigits = (siteContent?.contact?.whatsappNumber || "").replace(
+    /[^0-9]/g,
+    ""
+  );
   const faqs = data?.faqs || [];
   const categories = ["All", ...(data?.categories || [])];
 
@@ -180,19 +185,21 @@ const FaqPage = () => {
             </p>
           </div>
           <div className="flex flex-wrap gap-3 shrink-0">
-            <Button
-              asChild
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
-            >
-              <a
-                href="https://wa.me/94771231234?text=Hello%20StayLux!%20I%20have%20a%20question."
-                target="_blank"
-                rel="noopener noreferrer"
+            {whatsappDigits.length >= 7 && (
+              <Button
+                asChild
+                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
               >
-                <MessageCircle className="h-4 w-4" />
-                WhatsApp Support
-              </a>
-            </Button>
+                <a
+                  href={`https://wa.me/${whatsappDigits}?text=Hello%20StayLux!%20I%20have%20a%20question.`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp Support
+                </a>
+              </Button>
+            )}
             <Button
               asChild
               variant="outline"

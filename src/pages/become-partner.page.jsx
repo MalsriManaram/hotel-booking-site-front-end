@@ -16,6 +16,7 @@ import {
   useGetMyPartnerStatusQuery,
   useSubmitPartnerApplicationMutation,
 } from "@/lib/api";
+import { FormCardSkeleton } from "@/components/common/skeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,13 +24,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 
 const BecomePartnerPage = () => {
-  const { user, isSignedIn } = useUser();
+  const { user, isSignedIn, isLoaded } = useUser();
   const { data: partnerStatus, isLoading } = useGetMyPartnerStatusQuery(
     undefined,
-    { skip: !isSignedIn }
+    { skip: !isLoaded || !isSignedIn }
   );
   const [submitApplication, { isLoading: isSubmitting }] =
     useSubmitPartnerApplicationMutation();
+  const [submitError, setSubmitError] = useState("");
 
   const [formState, setFormState] = useState({
     applicantName: "",
@@ -47,7 +49,10 @@ const BecomePartnerPage = () => {
   useEffect(() => {
     if (!user) return;
     const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ");
-    const email = user.emailAddresses?.[0]?.emailAddress || "";
+    const email =
+      user.primaryEmailAddress?.emailAddress ||
+      user.emailAddresses?.[0]?.emailAddress ||
+      "";
     setFormState((prev) => ({
       ...prev,
       applicantName: prev.applicantName || fullName,
@@ -61,16 +66,47 @@ const BecomePartnerPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError("");
+
+    const resolvedApplicantEmail = (
+      formState.applicantEmail ||
+      user?.primaryEmailAddress?.emailAddress ||
+      user?.emailAddresses?.[0]?.emailAddress ||
+      formState.contactEmail ||
+      ""
+    ).trim();
+
+    const payload = {
+      applicantName: formState.applicantName.trim(),
+      applicantEmail: resolvedApplicantEmail,
+      businessName: formState.businessName.trim(),
+      contactEmail: formState.contactEmail.trim(),
+      contactPhone: formState.contactPhone.trim(),
+      whatsappNumber: formState.whatsappNumber.trim(),
+      city: formState.city.trim(),
+      country: formState.country.trim(),
+      propertyCount: Number(formState.propertyCount) || 1,
+      notes: formState.notes.trim(),
+    };
+
     try {
-      await submitApplication({
-        ...formState,
-        propertyCount: Number(formState.propertyCount) || 1,
-      }).unwrap();
+      await submitApplication(payload).unwrap();
       toast.success(
         "Partner application submitted! Our admin team will review it shortly."
       );
     } catch (err) {
-      toast.error(err?.data?.message || "Failed to submit partner application");
+      const status = err?.status;
+      let msg =
+        err?.data?.message ||
+        (status === 401
+          ? "Session expired or unauthorized. Please sign out and sign in again."
+          : status === 404
+          ? "Partner onboarding API endpoint was not found on the server. Please ensure the latest backend is deployed."
+          : status === "FETCH_ERROR"
+          ? "Could not reach the StayLux backend server. Please check your internet connection or try again in a moment."
+          : "Failed to submit partner application");
+      setSubmitError(msg);
+      toast.error(msg);
     }
   };
 
@@ -155,7 +191,9 @@ const BecomePartnerPage = () => {
 
         {/* Right Application / Status Column */}
         <div className="lg:col-span-3">
-          {!isSignedIn ? (
+          {!isLoaded ? (
+            <FormCardSkeleton fields={5} />
+          ) : !isSignedIn ? (
             <Card className="rounded-2xl">
               <CardContent className="p-8 text-center space-y-4">
                 <Building2 className="h-10 w-10 text-amber-600 mx-auto" />
@@ -166,20 +204,18 @@ const BecomePartnerPage = () => {
                   Create a StayLux account or sign in first so we can link your
                   dedicated Hotel Partner Panel directly to your account.
                 </p>
-                <div className="flex justify-center gap-3 pt-2">
+                <div className="flex flex-wrap justify-center gap-3 pt-2">
                   <Button asChild>
-                    <Link to="/sign-in">Sign In</Link>
+                    <Link to="/partner/sign-in">Partner Sign In</Link>
                   </Button>
                   <Button asChild variant="outline">
-                    <Link to="/sign-up">Create Account</Link>
+                    <Link to="/partner/sign-up">Create Partner Account</Link>
                   </Button>
                 </div>
               </CardContent>
             </Card>
           ) : isLoading ? (
-            <Card className="rounded-2xl p-8 text-center text-sm text-muted-foreground">
-              Checking partner status...
-            </Card>
+            <FormCardSkeleton fields={5} />
           ) : serverRole === "hotel_partner" ||
             application?.status === "approved" ? (
             <Card className="rounded-2xl border-emerald-200 bg-emerald-50/50">
@@ -282,6 +318,11 @@ const BecomePartnerPage = () => {
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
+                  {submitError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 font-medium">
+                      {submitError}
+                    </div>
+                  )}
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
                       <label className="text-xs font-semibold">

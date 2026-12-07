@@ -1,5 +1,6 @@
 import { useGetPartnerFinanceSummaryQuery } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
+import { KpiRowSkeleton, TableSkeleton } from "@/components/common/skeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -16,9 +17,10 @@ export default function PartnerFinanceManager() {
 
   if (isLoading) {
     return (
-      <p className="text-sm text-muted-foreground">
-        Loading earnings &amp; commission statement...
-      </p>
+      <div className="space-y-6">
+        <KpiRowSkeleton count={4} />
+        <TableSkeleton rows={5} columns={6} />
+      </div>
     );
   }
 

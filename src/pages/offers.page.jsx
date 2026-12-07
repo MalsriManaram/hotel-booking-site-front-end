@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { motion } from "framer-motion";
 import { Award, Check, Copy, Gift, Sparkles, Tag } from "lucide-react";
 import { toast } from "sonner";
-import { useGetOffersQuery } from "@/lib/api";
+import { useGetOffersQuery, useGetSiteContentQuery } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,62 +14,6 @@ const THEME_STYLES = {
   gold: "from-amber-500 to-amber-600 text-neutral-950 border-amber-700/30",
   charcoal: "from-neutral-900 to-stone-800 text-white border-amber-400/30",
 };
-
-const CURATED_PACKAGES = [
-  {
-    title: "Honeymoon & Anniversary Escape",
-    tag: "Romantic Package",
-    perks: [
-      "Complimentary late check-out until 14:00 (subject to availability)",
-      "Priority panoramic or garden-view suite allocation",
-      "Direct WhatsApp concierge celebration coordination",
-    ],
-    ctaLink: "/hotels?q=Romantic+luxury+hotel",
-  },
-  {
-    title: "Executive City Workcation",
-    tag: "Business & Remote",
-    perks: [
-      "High-speed Wi-Fi, espresso maker & quiet floor preference",
-      "Express check-in & printable corporate expense voucher",
-      "Flexible 48-hour free cancellation window",
-    ],
-    ctaLink: "/hotels?q=Modern+city+center+hotel+with+wifi",
-  },
-  {
-    title: "Family Cultural Discovery",
-    tag: "Family Stays",
-    perks: [
-      "Spacious Double, Deluxe & Multi-Guest Suite options",
-      "Curated 3-day family-friendly city itinerary on request",
-      "Pay on arrival or instant WhatsApp group confirmation",
-    ],
-    ctaLink: "/hotels",
-  },
-];
-
-const LOYALTY_TIERS = [
-  {
-    tier: "Classic Member",
-    points: "0 – 1,499 pts",
-    highlight: "Instant access to member promo codes & saved wishlists",
-  },
-  {
-    tier: "Silver Member",
-    points: "1,500 – 4,999 pts",
-    highlight: "Priority WhatsApp concierge desk & early check-in requests",
-  },
-  {
-    tier: "Gold Member",
-    points: "5,000 – 14,999 pts",
-    highlight: "Complimentary room view upgrades when available",
-  },
-  {
-    tier: "Platinum Elite",
-    points: "15,000+ pts",
-    highlight: "Dedicated travel curator & bespoke celebratory amenities",
-  },
-];
 
 function formatOfferCondition(offer) {
   const parts = [];
@@ -96,9 +40,15 @@ function formatOfferCondition(offer) {
 const OffersPage = () => {
   const [copiedCode, setCopiedCode] = useState("");
   const { data, isLoading } = useGetOffersQuery();
+  const { data: siteContent, isLoading: loadingSiteContent } =
+    useGetSiteContentQuery();
   const offers = data?.offers || [];
   const platformOffers = offers.filter((o) => o.scope !== "hotel");
   const hotelOffers = offers.filter((o) => o.scope === "hotel");
+  const curatedPackages = siteContent?.curatedPackages || [];
+  const loyaltyConfig = siteContent?.loyalty || {};
+  const loyaltyTiers = loyaltyConfig.tiers || [];
+  const pointsPerUsd = Number(loyaltyConfig.pointsPerUsd) || 10;
 
   const handleCopy = async (code) => {
     try {
@@ -320,85 +270,118 @@ const OffersPage = () => {
           </section>
         )}
 
-        <section className="space-y-5">
-          <h2 className="font-display text-3xl font-bold flex items-center gap-2">
-            <Sparkles className="h-6 w-6 text-amber-600" /> Curated Stay
-            Experiences
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {CURATED_PACKAGES.map((pkg) => (
-              <Card
-                key={pkg.title}
-                className="rounded-3xl bg-white shadow-sm hover:shadow-lg transition-shadow h-full flex flex-col"
-              >
-                <CardContent className="p-6 flex-1 flex flex-col justify-between space-y-5">
-                  <div className="space-y-3">
-                    <Badge
-                      variant="secondary"
-                      className="bg-amber-50 text-amber-900 border border-amber-200"
-                    >
-                      {pkg.tag}
-                    </Badge>
-                    <h3 className="font-display text-2xl font-bold">
-                      {pkg.title}
-                    </h3>
-                    <ul className="space-y-2 text-sm text-neutral-600 pt-1">
-                      {pkg.perks.map((perk, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                          <span>{perk}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <Button asChild variant="outline" className="w-full rounded-xl">
-                    <Link to={pkg.ctaLink}>Browse Matching Hotels</Link>
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        <section className="rounded-3xl bg-white border border-neutral-200 p-8 md:p-10 space-y-6 shadow-sm">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <span className="text-xs uppercase tracking-[0.2em] text-amber-600 font-semibold">
-                Earn 10 Points Per $1 USD Reserved
-              </span>
-              <h2 className="font-display text-3xl font-bold mt-1 flex items-center gap-2">
-                <Award className="h-6 w-6 text-amber-600" /> StayLux Loyalty
-                Tiers
-              </h2>
-            </div>
-            <Button
-              asChild
-              className="bg-neutral-950 hover:bg-neutral-800 text-white"
-            >
-              <Link to="/account">Check My Tier & Points</Link>
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {LOYALTY_TIERS.map((t) => (
-              <div
-                key={t.tier}
-                className="rounded-2xl bg-neutral-50 border border-neutral-200 p-5 space-y-1.5"
-              >
-                <p className="text-xs font-mono font-semibold text-amber-700">
-                  {t.points}
-                </p>
-                <h3 className="font-bold text-base text-neutral-950">
-                  {t.tier}
-                </h3>
-                <p className="text-xs text-neutral-600 leading-relaxed">
-                  {t.highlight}
-                </p>
+        {(loadingSiteContent || curatedPackages.length > 0) && (
+          <section className="space-y-5">
+            <h2 className="font-display text-3xl font-bold flex items-center gap-2">
+              <Sparkles className="h-6 w-6 text-amber-600" /> Curated Stay
+              Experiences
+            </h2>
+            {loadingSiteContent ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {[...Array(3)].map((_, i) => (
+                  <Skeleton key={i} className="h-64 w-full rounded-3xl" />
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {curatedPackages.map((pkg) => (
+                  <Card
+                    key={pkg.title}
+                    className="rounded-3xl bg-white shadow-sm hover:shadow-lg transition-shadow h-full flex flex-col"
+                  >
+                    <CardContent className="p-6 flex-1 flex flex-col justify-between space-y-5">
+                      <div className="space-y-3">
+                        {pkg.tag && (
+                          <Badge
+                            variant="secondary"
+                            className="bg-amber-50 text-amber-900 border border-amber-200"
+                          >
+                            {pkg.tag}
+                          </Badge>
+                        )}
+                        <h3 className="font-display text-2xl font-bold">
+                          {pkg.title}
+                        </h3>
+                        <ul className="space-y-2 text-sm text-neutral-600 pt-1">
+                          {(pkg.perks || []).map((perk, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>{perk}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <Button
+                        asChild
+                        variant="outline"
+                        className="w-full rounded-xl"
+                      >
+                        <Link to={pkg.ctaLink || "/hotels"}>
+                          Browse Matching Hotels
+                        </Link>
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {(loadingSiteContent || loyaltyTiers.length > 0) && (
+          <section className="rounded-3xl bg-white border border-neutral-200 p-8 md:p-10 space-y-6 shadow-sm">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <span className="text-xs uppercase tracking-[0.2em] text-amber-600 font-semibold">
+                  Earn {pointsPerUsd} Points Per $1 USD (Admin-Confirmed Stays)
+                </span>
+                <h2 className="font-display text-3xl font-bold mt-1 flex items-center gap-2">
+                  <Award className="h-6 w-6 text-amber-600" /> StayLux Loyalty
+                  Tiers
+                </h2>
+              </div>
+              <Button
+                asChild
+                className="bg-neutral-950 hover:bg-neutral-800 text-white"
+              >
+                <Link to="/account">Check My Tier &amp; Points</Link>
+              </Button>
+            </div>
+
+            {loadingSiteContent ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[...Array(4)].map((_, i) => (
+                  <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {loyaltyTiers.map((t) => (
+                  <div
+                    key={t.name}
+                    className="rounded-2xl bg-neutral-50 border border-neutral-200 p-5 space-y-1.5"
+                  >
+                    <p className="text-xs font-mono font-semibold text-amber-700">
+                      {t.pointsLabel ||
+                        (t.maxPoints
+                          ? `${Number(t.minPoints).toLocaleString()} – ${Number(
+                              t.maxPoints
+                            ).toLocaleString()} pts`
+                          : `${Number(t.minPoints).toLocaleString()}+ pts`)}
+                    </p>
+                    <h3 className="font-bold text-base text-neutral-950">
+                      {t.name}
+                    </h3>
+                    <p className="text-xs text-neutral-600 leading-relaxed">
+                      {t.highlight}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </main>
   );

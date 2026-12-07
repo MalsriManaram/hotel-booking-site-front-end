@@ -2,31 +2,23 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { useSelector, useDispatch } from "react-redux";
 import { useUser } from "@clerk/clerk-react";
-import HotelCard from "./HotelCard";
+import HotelCard from "@/components/hotels/HotelCard";
 import LocationTab from "./LocationTab";
 import {
   useGetHotelsForSearchQueryQuery,
-  useGetHotelLocationsQuery,
+  useGetHotelFiltersQuery,
   useGetWishlistQuery,
 } from "@/lib/api";
 import { submit, resetSearch } from "@/lib/features/searchSlice";
-import { Skeleton } from "./ui/skeleton";
-import { Button } from "./ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "./ui/select";
-
-const AMENITY_FILTERS = [
-  "Free Wi-Fi",
-  "Restaurant",
-  "Swimming Pool",
-  "Spa & Wellness",
-  "Airport Shuttle",
-];
+} from "@/components/ui/select";
 
 const HotelListings = () => {
   const dispatch = useDispatch();
@@ -35,14 +27,10 @@ const HotelListings = () => {
 
   const [selectedLocation, setSelectedLocation] = useState("ALL");
 
-  const { data: locData } = useGetHotelLocationsQuery();
-  const locations = locData?.locations || [
-    "ALL",
-    "France",
-    "Italy",
-    "Australia",
-    "Japan",
-  ];
+  const { data: filtersData, isLoading: loadingFilters } =
+    useGetHotelFiltersQuery();
+  const locations = filtersData?.locations || ["ALL"];
+  const amenityFilters = (filtersData?.amenities || []).slice(0, 6);
 
   const { data: wishlistData } = useGetWishlistQuery(undefined, {
     skip: !isSignedIn,
@@ -145,34 +133,42 @@ const HotelListings = () => {
       {/* Dynamic Location Tabs + Quick Amenity Chips */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
         <div className="flex items-center flex-wrap gap-2">
-          {locations.map((loc) => (
-            <LocationTab
-              key={loc}
-              selectedLocation={selectedLocation}
-              name={loc}
-              onClick={handleSelectedLocation}
-            />
-          ))}
+          {loadingFilters
+            ? [...Array(5)].map((_, i) => (
+                <Skeleton key={i} className="h-9 w-20 rounded-full" />
+              ))
+            : locations.map((loc) => (
+                <LocationTab
+                  key={loc}
+                  selectedLocation={selectedLocation}
+                  name={loc}
+                  onClick={handleSelectedLocation}
+                />
+              ))}
         </div>
 
         <div className="flex items-center flex-wrap gap-1.5">
-          {AMENITY_FILTERS.map((am) => {
-            const active = (amenities || []).includes(am);
-            return (
-              <button
-                key={am}
-                type="button"
-                onClick={() => toggleAmenity(am)}
-                className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                  active
-                    ? "bg-black text-white border-black"
-                    : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
-                }`}
-              >
-                {am}
-              </button>
-            );
-          })}
+          {loadingFilters
+            ? [...Array(5)].map((_, i) => (
+                <Skeleton key={i} className="h-7 w-24 rounded-full" />
+              ))
+            : amenityFilters.map((am) => {
+                const active = (amenities || []).includes(am);
+                return (
+                  <button
+                    key={am}
+                    type="button"
+                    onClick={() => toggleAmenity(am)}
+                    className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                      active
+                        ? "bg-black text-white border-black"
+                        : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
+                    }`}
+                  >
+                    {am}
+                  </button>
+                );
+              })}
         </div>
       </div>
 

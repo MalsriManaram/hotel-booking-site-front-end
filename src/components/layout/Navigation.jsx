@@ -136,14 +136,26 @@ function Navigation() {
 
           <div className="hidden lg:flex items-center gap-2">
             {!isAdmin && !isPartner && (
-              <Button
-                variant="ghost"
-                size="sm"
-                asChild
-                className="text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 text-xs font-semibold"
-              >
-                <Link to="/become-partner">List Your Property</Link>
-              </Button>
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 text-xs font-semibold"
+                >
+                  <Link to="/become-partner">List Your Property</Link>
+                </Button>
+                <SignedOut>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    asChild
+                    className="text-emerald-300 hover:bg-emerald-500/10 hover:text-emerald-200 text-xs font-semibold"
+                  >
+                    <Link to="/partner/sign-in">Partner Login</Link>
+                  </Button>
+                </SignedOut>
+              </>
             )}
             <SignedOut>
               <Button
@@ -215,24 +227,42 @@ function Navigation() {
 
           <div className="pt-3 border-t border-neutral-800 flex items-center justify-between">
             <SignedOut>
-              <div className="flex gap-2.5 w-full">
-                <Button
-                  variant="outline"
-                  asChild
-                  className="flex-1 bg-transparent border-neutral-700 text-white hover:bg-white/10 hover:text-white"
-                >
-                  <Link to="/sign-in" onClick={() => setMobileMenuOpen(false)}>
-                    Log In
+              <div className="flex flex-col gap-2.5 w-full">
+                <div className="flex gap-2.5 w-full">
+                  <Button
+                    variant="outline"
+                    asChild
+                    className="flex-1 bg-transparent border-neutral-700 text-white hover:bg-white/10 hover:text-white"
+                  >
+                    <Link to="/sign-in" onClick={() => setMobileMenuOpen(false)}>
+                      Guest Log In
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    className="flex-1 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold"
+                  >
+                    <Link to="/sign-up" onClick={() => setMobileMenuOpen(false)}>
+                      Sign Up
+                    </Link>
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <Link
+                    to="/partner/sign-in"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-emerald-400 font-semibold hover:underline"
+                  >
+                    Hotel Partner Login →
                   </Link>
-                </Button>
-                <Button
-                  asChild
-                  className="flex-1 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold"
-                >
-                  <Link to="/sign-up" onClick={() => setMobileMenuOpen(false)}>
-                    Sign Up
+                  <Link
+                    to="/become-partner"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="text-amber-300 font-semibold hover:underline"
+                  >
+                    List Your Property
                   </Link>
-                </Button>
+                </div>
               </div>
             </SignedOut>
 

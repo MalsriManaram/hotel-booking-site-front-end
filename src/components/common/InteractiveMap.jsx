@@ -58,12 +58,15 @@ export async function geocodeLocation(queryText) {
     return geocodeCache.get(cacheKey);
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
   try {
     const res = await fetch(
       `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
         q
       )}`,
       {
+        signal: controller.signal,
         headers: {
           Accept: "application/json",
         },
@@ -81,7 +84,9 @@ export async function geocodeLocation(queryText) {
       return coords;
     }
   } catch {
-    // Network or rate-limit failure falls back gracefully
+    // Network, timeout, or rate-limit failure falls back gracefully
+  } finally {
+    clearTimeout(timeoutId);
   }
   return null;
 }

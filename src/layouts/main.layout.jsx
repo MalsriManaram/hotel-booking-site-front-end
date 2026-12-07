@@ -1,8 +1,8 @@
 import { Outlet } from "react-router";
 import { useUser } from "@clerk/clerk-react";
-import Navigation from "@/components/Navigation";
-import Footer from "@/components/Footer";
-import AIConcierge from "@/components/AIConcierge";
+import Navigation from "@/components/layout/Navigation";
+import Footer from "@/components/layout/Footer";
+import AIConcierge from "@/components/layout/AIConcierge";
 
 const MainLayout = () => {
   const { user } = useUser();

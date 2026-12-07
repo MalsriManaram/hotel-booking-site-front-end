@@ -1,19 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Compass, RotateCcw, Send, Sparkles, Star, X } from "lucide-react";
-import { useSendConciergeMessageMutation } from "@/lib/api";
+import {
+  useSendConciergeMessageMutation,
+  useGetHotelFiltersQuery,
+} from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const FALLBACK_HOTEL_IMAGE = "/assets/grid/308797093.jpg";
-
-const STARTER_QUESTIONS = [
-  "Romantic stay in Paris under $250",
-  "Plan a 3-day Kyoto itinerary",
-  "Compare Sydney luxury hotels",
-  "Any promo codes available?",
-];
 
 function renderFormattedText(text) {
   return String(text || "")
@@ -47,6 +43,8 @@ const AIConcierge = () => {
   const [messages, setMessages] = useState([INITIAL_GREETING]);
 
   const [sendMessage, { isLoading }] = useSendConciergeMessageMutation();
+  const { data: filtersData } = useGetHotelFiltersQuery();
+  const starterQuestions = filtersData?.conciergeStarters || [];
   const { formatPrice } = useCurrency();
 
   const handleResetChat = () => {
@@ -202,9 +200,9 @@ const AIConcierge = () => {
               </div>
             )}
 
-            {messages.length <= 2 && (
+            {messages.length <= 2 && starterQuestions.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-2">
-                {STARTER_QUESTIONS.map((q) => (
+                {starterQuestions.map((q) => (
                   <button
                     key={q}
                     type="button"

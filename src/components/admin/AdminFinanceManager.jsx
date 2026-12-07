@@ -9,6 +9,7 @@ import {
   useSettleHotelDueCommissionsMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
+import { KpiRowSkeleton, TableSkeleton } from "@/components/common/skeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,9 +108,10 @@ export default function AdminFinanceManager() {
 
   if (isLoading) {
     return (
-      <p className="text-sm text-muted-foreground">
-        Loading platform commission ledger...
-      </p>
+      <div className="space-y-6">
+        <KpiRowSkeleton count={4} />
+        <TableSkeleton rows={5} columns={6} />
+      </div>
     );
   }
 

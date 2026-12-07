@@ -8,18 +8,26 @@ import {
 } from "react-icons/fa";
 import { Link } from "react-router";
 import { useUser } from "@clerk/clerk-react";
+import { useGetSiteContentQuery } from "@/lib/api";
 import logo from "/assets/hero/logo.png";
 
 const Footer = () => {
   const { user } = useUser();
-  const isAdmin = user?.publicMetadata?.role === "admin";
+  const { data: siteContent } = useGetSiteContentQuery();
+  const contact = siteContent?.contact || {};
 
-  // Admins get a slim footer without the guest-facing page links
+  const role = user?.publicMetadata?.role;
+  const isAdmin = role === "admin";
+  const isPartner = role === "hotel_partner" || role === "hotel";
+
+  // Admins get a slim footer without guest-facing links
   if (isAdmin) {
     return (
       <footer className="bg-neutral-950 text-neutral-500 border-t border-white/10 py-5">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
-          <span>&copy; {new Date().getFullYear()} StayLux Hospitality · Admin Console</span>
+          <span>
+            &copy; {new Date().getFullYear()} StayLux Hospitality · Admin Console
+          </span>
           <div className="flex gap-4">
             <Link to="/admin" className="hover:text-white transition-colors">
               Dashboard
@@ -29,6 +37,30 @@ const Footer = () => {
       </footer>
     );
   }
+
+  // Hotel Partners get a slim partner footer (zero admin links)
+  if (isPartner) {
+    return (
+      <footer className="bg-neutral-950 text-neutral-500 border-t border-white/10 py-5">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+          <span>
+            &copy; {new Date().getFullYear()} StayLux Hospitality · Hotel Partner
+            Extranet
+          </span>
+          <div className="flex gap-4">
+            <Link to="/partner" className="hover:text-white transition-colors">
+              Partner Portal
+            </Link>
+          </div>
+        </div>
+      </footer>
+    );
+  }
+
+  const email = contact.email || "support@staylux.com";
+  const phone = contact.phone || "";
+  const whatsappDigits = (contact.whatsappNumber || "").replace(/[^0-9]/g, "");
+  const socials = contact.socials || {};
 
   return (
     <footer className="bg-neutral-950 text-white pt-12 pb-20 md:pb-12 border-t border-white/10">
@@ -42,7 +74,7 @@ const Footer = () => {
             </div>
             <p className="text-sm text-neutral-400 leading-relaxed">
               Curated luxury hotels and suites worldwide. Discover by atmosphere
-              and confirm effortlessly via our 24/7 WhatsApp Store desk.
+              and confirm effortlessly directly with each property.
             </p>
           </div>
 
@@ -78,10 +110,10 @@ const Footer = () => {
             </ul>
           </div>
 
-          {/* Company */}
+          {/* Company & Partners (Zero Admin Links) */}
           <div>
             <h2 className="text-sm uppercase tracking-wider font-bold text-amber-400">
-              Company
+              Company &amp; Partners
             </h2>
             <ul className="mt-3 text-neutral-400 space-y-2 text-sm">
               <li>
@@ -105,83 +137,89 @@ const Footer = () => {
                   Contact Support
                 </Link>
               </li>
-              {isAdmin && (
-                <>
-                  <li>
-                    <Link
-                      to="/hotels/create"
-                      className="hover:text-white transition-colors"
-                    >
-                      Create Hotel
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/admin"
-                      className="text-amber-400 hover:text-amber-300 font-medium"
-                    >
-                      Admin Control Center
-                    </Link>
-                  </li>
-                </>
-              )}
+              <li>
+                <Link
+                  to="/become-partner"
+                  className="text-amber-300 hover:text-amber-200 transition-colors"
+                >
+                  List Your Property
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/partner/sign-in"
+                  className="text-emerald-400 hover:text-emerald-300 transition-colors"
+                >
+                  Hotel Partner Login
+                </Link>
+              </li>
             </ul>
           </div>
 
-          {/* Support & WhatsApp Store */}
+          {/* Support & WhatsApp */}
           <div className="space-y-2.5">
             <h2 className="text-sm uppercase tracking-wider font-bold text-amber-400">
               Reservations Desk
             </h2>
-            <p className="text-sm text-neutral-400">support@staylux.com</p>
-            <p className="text-sm text-neutral-400">+94 77 123 1234</p>
-            <a
-              href="https://wa.me/94771231234?text=Hello%20StayLux!%20I%20would%20like%20assistance%20with%20a%20hotel%20reservation."
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg transition-colors"
-            >
-              <FaWhatsapp className="h-4 w-4" />
-              Chat on WhatsApp Store
-            </a>
+            <p className="text-sm text-neutral-400">{email}</p>
+            {phone && <p className="text-sm text-neutral-400">{phone}</p>}
+            {whatsappDigits.length >= 7 && (
+              <a
+                href={`https://wa.me/${whatsappDigits}?text=Hello%20StayLux!%20I%20would%20like%20assistance%20with%20a%20hotel%20reservation.`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg transition-colors"
+              >
+                <FaWhatsapp className="h-4 w-4" />
+                Chat on WhatsApp
+              </a>
+            )}
 
             <div className="flex justify-center sm:justify-start space-x-4 pt-2">
-              <a
-                href="https://facebook.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Facebook"
-                className="text-neutral-400 hover:text-white text-lg"
-              >
-                <FaFacebookF />
-              </a>
-              <a
-                href="https://twitter.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Twitter"
-                className="text-neutral-400 hover:text-white text-lg"
-              >
-                <FaTwitter />
-              </a>
-              <a
-                href="https://instagram.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram"
-                className="text-neutral-400 hover:text-white text-lg"
-              >
-                <FaInstagram />
-              </a>
-              <a
-                href="https://linkedin.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="LinkedIn"
-                className="text-neutral-400 hover:text-white text-lg"
-              >
-                <FaLinkedinIn />
-              </a>
+              {socials.facebook !== "" && (
+                <a
+                  href={socials.facebook || "https://facebook.com"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Facebook"
+                  className="text-neutral-400 hover:text-white text-lg"
+                >
+                  <FaFacebookF />
+                </a>
+              )}
+              {socials.twitter !== "" && (
+                <a
+                  href={socials.twitter || "https://twitter.com"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Twitter"
+                  className="text-neutral-400 hover:text-white text-lg"
+                >
+                  <FaTwitter />
+                </a>
+              )}
+              {socials.instagram !== "" && (
+                <a
+                  href={socials.instagram || "https://instagram.com"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram"
+                  className="text-neutral-400 hover:text-white text-lg"
+                >
+                  <FaInstagram />
+                </a>
+              )}
+              {socials.linkedin !== "" && (
+                <a
+                  href={socials.linkedin || "https://linkedin.com"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="LinkedIn"
+                  className="text-neutral-400 hover:text-white text-lg"
+                >
+                  <FaLinkedinIn />
+                </a>
+              )}
             </div>
           </div>
         </div>

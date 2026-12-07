@@ -6,6 +6,7 @@ import {
   useUpdateBookingStatusPartnerMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
+import { BookingListSkeleton } from "@/components/common/skeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -100,9 +101,7 @@ export default function PartnerBookingsManager() {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">
-          Loading hotel reservations...
-        </p>
+        <BookingListSkeleton count={4} />
       ) : filtered.length === 0 ? (
         <Card className="p-8 text-center rounded-2xl border-dashed">
           <p className="text-muted-foreground">

@@ -7,46 +7,68 @@ import { Badge } from "@/components/ui/badge";
 import ProfileCoverImage from "/assets/hero/hero.jpg";
 import { motion } from "framer-motion";
 import { Award, CalendarCheck, Heart } from "lucide-react";
-import MyBookings from "@/components/Mybookings";
-import HotelCard from "@/components/HotelCard";
+import MyBookings from "@/components/bookings/MyBookings";
+import HotelCard from "@/components/hotels/HotelCard";
+import {
+  AccountProfileSkeleton,
+  CardsGridSkeleton,
+} from "@/components/common/skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   useGetWishlistQuery,
   useGetBookingsbyUserIdQuery,
   useGetOffersQuery,
+  useGetSiteContentQuery,
 } from "@/lib/api";
+import { resolveLoyaltyProgress } from "@/lib/loyalty";
 
 const AccountPage = () => {
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const [profileHovered, setProfileHovered] = useState(false);
   const [activeTab, setActiveTab] = useState("bookings");
 
-  const { data: wishlistData } = useGetWishlistQuery(undefined, {
-    skip: !user?.id,
-  });
+  const { data: wishlistData, isLoading: loadingWishlist } =
+    useGetWishlistQuery(undefined, {
+      skip: !user?.id,
+    });
   const { data: bookingData } = useGetBookingsbyUserIdQuery(user?.id, {
     skip: !user?.id,
   });
-  const { data: offersData } = useGetOffersQuery();
+  const { data: offersData, isLoading: loadingOffers } = useGetOffersQuery();
+  const { data: siteContent } = useGetSiteContentQuery();
+
+  if (!isLoaded) {
+    return <AccountProfileSkeleton />;
+  }
   const activeOffers = offersData?.offers || [];
 
   const savedHotels = wishlistData?.hotels || [];
   const bookings = bookingData?.bookings || [];
 
-  // Calculate StayLux Loyalty Points (10 pts per USD spent on non-canceled bookings)
-  const validStays = bookings.filter((b) => b.status !== "Canceled");
-  const totalSpentUsd = validStays.reduce(
-    (sum, b) => sum + (Number(b.payment) || 0),
+  // Calculate StayLux Loyalty Points strictly from Admin-confirmed bookings (10 pts per USD)
+  const confirmedStays = bookings.filter(
+    (b) =>
+      b.adminConfirmed === true &&
+      b.status !== "Canceled" &&
+      b.status !== "No_Show"
+  );
+  const pendingStays = bookings.filter(
+    (b) =>
+      !b.adminConfirmed &&
+      b.status !== "Canceled" &&
+      b.status !== "No_Show"
+  );
+  const totalSpentUsd = confirmedStays.reduce(
+    (sum, b) => sum + (Number(b.finalAmount ?? b.payment) || 0),
     0
   );
-  const loyaltyPoints = Math.round(totalSpentUsd * 10);
-  const loyaltyTier =
-    loyaltyPoints >= 15000
-      ? { name: "Platinum Elite", next: null, color: "bg-slate-900 text-amber-300" }
-      : loyaltyPoints >= 5000
-      ? { name: "Gold Member", next: 15000, color: "bg-amber-500 text-white" }
-      : loyaltyPoints >= 1500
-      ? { name: "Silver Member", next: 5000, color: "bg-gray-300 text-gray-900" }
-      : { name: "Classic Member", next: 1500, color: "bg-emerald-600 text-white" };
+  const pendingSpentUsd = pendingStays.reduce(
+    (sum, b) => sum + (Number(b.finalAmount ?? b.payment) || 0),
+    0
+  );
+  const { pointsPerUsd, points: loyaltyPoints, tier: loyaltyTier } =
+    resolveLoyaltyProgress(totalSpentUsd, siteContent?.loyalty);
+  const pendingPoints = Math.round(pendingSpentUsd * pointsPerUsd);
 
   return (
     <motion.main
@@ -156,7 +178,9 @@ const AccountPage = () => {
 
         {activeTab === "wishlist" && (
           <div>
-            {savedHotels.length === 0 ? (
+            {loadingWishlist ? (
+              <CardsGridSkeleton count={3} columns={3} heightClass="h-64" />
+            ) : savedHotels.length === 0 ? (
               <Card className="rounded-2xl p-10 text-center bg-gray-50/70 border-dashed">
                 <p className="text-lg font-medium text-gray-700">
                   Your wishlist is empty.
@@ -192,9 +216,18 @@ const AccountPage = () => {
                   <strong className="text-white">
                     {loyaltyPoints.toLocaleString()} points
                   </strong>{" "}
-                  across {validStays.length} reservation
-                  {validStays.length === 1 ? "" : "s"}.
+                  across {confirmedStays.length} admin-confirmed stay
+                  {confirmedStays.length === 1 ? "" : "s"}.
                 </p>
+                {pendingPoints > 0 && (
+                  <p className="text-xs text-amber-300 bg-white/10 rounded-xl px-3 py-2">
+                    +{pendingPoints.toLocaleString()} pts pending across{" "}
+                    {pendingStays.length} booking
+                    {pendingStays.length === 1 ? "" : "s"} — your membership
+                    tier updates automatically once StayLux Admin confirms your
+                    booking.
+                  </p>
+                )}
                 {loyaltyTier.next && (
                   <div className="space-y-1.5 pt-2">
                     <div className="flex justify-between text-xs text-gray-300">
@@ -227,7 +260,12 @@ const AccountPage = () => {
                   Apply these codes inside any hotel Booking Dialog:
                 </p>
                 <div className="space-y-2 text-sm">
-                  {activeOffers.length === 0 ? (
+                  {loadingOffers ? (
+                    <div className="space-y-2">
+                      <Skeleton className="h-11 w-full rounded-xl" />
+                      <Skeleton className="h-11 w-full rounded-xl" />
+                    </div>
+                  ) : activeOffers.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
                       No active promo codes right now.
                     </p>

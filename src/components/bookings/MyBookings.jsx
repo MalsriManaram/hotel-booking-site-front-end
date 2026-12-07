@@ -21,9 +21,17 @@ import {
 import { useUser } from "@clerk/clerk-react";
 import { FaMapMarkerAlt, FaBed, FaWhatsapp } from "react-icons/fa";
 import { MdDateRange } from "react-icons/md";
-import { Printer, Star } from "lucide-react";
+import { Printer, ShieldCheck, Clock, Star } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 const MyBookings = () => {
   const { user } = useUser();
@@ -47,14 +55,34 @@ const MyBookings = () => {
   };
 
   const handlePrintVoucher = (booking) => {
-    const win = window.open("", "_blank", "width=720,height=680");
+    const win = window.open("", "_blank", "noopener,noreferrer,width=720,height=680");
     if (!win) return;
-    const hotelName = booking?.hotelId?.name || "StayLux Property";
-    const hotelLoc = booking?.hotelId?.location || "";
+    const refText = escapeHtml(booking.bookingRef || booking._id);
+    const hotelName = escapeHtml(booking?.hotelId?.name || "StayLux Property");
+    const hotelLoc = escapeHtml(booking?.hotelId?.location || "");
+    const guestName = escapeHtml(`${booking.firstName || ""} ${booking.lastName || ""}`.trim());
+    const guestEmail = escapeHtml(booking.email || "");
+    const roomLabel = escapeHtml(
+      `${booking.roomsCount || 1} × ${(booking.roomName || booking.roomType || "").toUpperCase()}`
+    );
+    const adults = escapeHtml(booking.adults ?? 1);
+    const children = escapeHtml(booking.children ?? 0);
+    const checkIn = escapeHtml(new Date(booking.arrivalDate).toDateString());
+    const checkOut = escapeHtml(new Date(booking.departureDate).toDateString());
+    const totalPay = escapeHtml(booking.payment ?? 0);
+    const statusText = escapeHtml(
+      `${booking.status || ""} (${booking.paymentStatus || "Confirmed"})`
+    );
+    const adminConfirmation = booking.adminConfirmed
+      ? "Confirmed by StayLux Admin (Loyalty Points Credited)"
+      : "Awaiting StayLux Admin Confirmation";
+
     win.document.write(`
+      <!doctype html>
       <html>
         <head>
-          <title>StayLux Booking Voucher - ${booking.bookingRef || booking._id}</title>
+          <meta charset="utf-8" />
+          <title>StayLux Booking Voucher - ${refText}</title>
           <style>
             body { font-family: system-ui, sans-serif; padding: 32px; color: #111827; }
             .box { border: 2px solid #111827; border-radius: 14px; padding: 24px; }
@@ -66,16 +94,17 @@ const MyBookings = () => {
         <body>
           <div class="box">
             <h1>StayLux Reservation Voucher</h1>
-            <p class="muted">Reference: ${booking.bookingRef || booking._id}</p>
+            <p class="muted">Reference: ${refText}</p>
             <hr />
-            <div class="row"><strong>Property:</strong> ${hotelName} (${hotelLoc})</div>
-            <div class="row"><strong>Guest:</strong> ${booking.firstName} ${booking.lastName} (${booking.email})</div>
-            <div class="row"><strong>Room:</strong> ${booking.roomsCount || 1} × ${(booking.roomName || booking.roomType || "").toUpperCase()}</div>
-            <div class="row"><strong>Guests:</strong> ${booking.adults} Adults, ${booking.children} Children</div>
-            <div class="row"><strong>Check-In:</strong> ${new Date(booking.arrivalDate).toDateString()}</div>
-            <div class="row"><strong>Check-Out:</strong> ${new Date(booking.departureDate).toDateString()}</div>
-            <div class="row"><strong>Total Amount:</strong> $${booking.payment} USD</div>
-            <div class="row"><strong>Status:</strong> ${booking.status} (${booking.paymentStatus || "Confirmed"})</div>
+            <div class="row"><strong>Property:</strong> ${hotelName}${hotelLoc ? ` (${hotelLoc})` : ""}</div>
+            <div class="row"><strong>Guest:</strong> ${guestName}${guestEmail ? ` (${guestEmail})` : ""}</div>
+            <div class="row"><strong>Room:</strong> ${roomLabel}</div>
+            <div class="row"><strong>Guests:</strong> ${adults} Adults, ${children} Children</div>
+            <div class="row"><strong>Check-In:</strong> ${checkIn}</div>
+            <div class="row"><strong>Check-Out:</strong> ${checkOut}</div>
+            <div class="row"><strong>Total Amount:</strong> $${totalPay} USD</div>
+            <div class="row"><strong>Status:</strong> ${statusText}</div>
+            <div class="row"><strong>Admin Verification:</strong> ${escapeHtml(adminConfirmation)}</div>
           </div>
           <script>window.print();</script>
         </body>
@@ -241,6 +270,29 @@ const MyBookings = () => {
                               {booking.paymentStatus.replace(/_/g, " ")}
                             </Badge>
                           )}
+                          {booking.status !== "Canceled" &&
+                            booking.status !== "No_Show" && (
+                              <Badge
+                                variant="outline"
+                                className={
+                                  booking.adminConfirmed
+                                    ? "text-xs border-emerald-300 bg-emerald-50 text-emerald-800 gap-1"
+                                    : "text-xs border-amber-300 bg-amber-50 text-amber-800 gap-1"
+                                }
+                              >
+                                {booking.adminConfirmed ? (
+                                  <>
+                                    <ShieldCheck className="h-3 w-3" />
+                                    Admin Confirmed · Points Credited
+                                  </>
+                                ) : (
+                                  <>
+                                    <Clock className="h-3 w-3" />
+                                    Awaiting Admin Confirmation
+                                  </>
+                                )}
+                              </Badge>
+                            )}
                         </div>
 
                         <div className="flex items-center flex-wrap gap-2">

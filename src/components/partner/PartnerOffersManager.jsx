@@ -8,6 +8,7 @@ import {
   useDeletePartnerOfferMutation,
 } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
+import { CardsGridSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -178,7 +179,7 @@ export default function PartnerOffersManager({ hotels = [] }) {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading your offers...</p>
+        <CardsGridSkeleton count={4} columns={2} heightClass="h-44" />
       ) : offers.length === 0 ? (
         <Card className="p-8 text-center rounded-2xl border-dashed">
           <p className="text-muted-foreground">

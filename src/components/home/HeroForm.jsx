@@ -3,20 +3,18 @@ import { Sparkles, RotateCcw, SlidersHorizontal, Search } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
 import { submit, resetSearch } from "@/lib/features/searchSlice";
+import { useGetHotelFiltersQuery } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-const QUICK_PROMPTS = [
-  "Romantic hotel in Paris under $250",
-  "Harbour view luxury stay in Sydney",
-  "Peaceful garden retreat in Kyoto",
-  "Top rated city suite in Tokyo",
-];
+import { Skeleton } from "@/components/ui/skeleton";
 
 const HeroForm = () => {
   const dispatch = useDispatch();
   const inputRef = useRef(null);
   const currentSearch = useSelector((state) => state.search.searchData);
+  const { data: filtersData, isLoading: loadingFilters } =
+    useGetHotelFiltersQuery();
+  const quickPrompts = filtersData?.quickPrompts || [];
 
   const [query, setQuery] = useState(currentSearch.query || "");
   const [location, setLocation] = useState(currentSearch.location || "");
@@ -89,7 +87,11 @@ const HeroForm = () => {
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by vibe, city, or budget — e.g. 'Romantic hotel in Paris under $250'"
+              placeholder={
+                quickPrompts[0]
+                  ? `Search by vibe, city, or budget — e.g. '${quickPrompts[0]}'`
+                  : "Search by vibe, destination, amenity, or nightly budget..."
+              }
               className="h-12 pl-11 text-sm sm:text-base text-neutral-950 placeholder:text-neutral-400 border-neutral-200 focus-visible:ring-amber-500"
             />
           </div>
@@ -200,19 +202,25 @@ const HeroForm = () => {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 pt-1 text-left">
-          <span className="text-xs font-semibold text-neutral-500">Try:</span>
-          {QUICK_PROMPTS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => handleQuickPrompt(item)}
-              className="text-xs bg-neutral-100 hover:bg-amber-100 hover:text-amber-950 text-neutral-700 px-2.5 py-1 rounded-full transition-colors"
-            >
-              {item}
-            </button>
-          ))}
-        </div>
+        {(loadingFilters || quickPrompts.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-left">
+            <span className="text-xs font-semibold text-neutral-500">Try:</span>
+            {loadingFilters
+              ? [...Array(4)].map((_, i) => (
+                  <Skeleton key={i} className="h-6 w-40 rounded-full" />
+                ))
+              : quickPrompts.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => handleQuickPrompt(item)}
+                    className="text-xs bg-neutral-100 hover:bg-amber-100 hover:text-amber-950 text-neutral-700 px-2.5 py-1 rounded-full transition-colors"
+                  >
+                    {item}
+                  </button>
+                ))}
+          </div>
+        )}
       </form>
     </div>
   );

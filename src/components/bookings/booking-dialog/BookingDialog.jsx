@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { CalendarIcon, CheckCircle2, MessageCircle, Tag } from "lucide-react";
+import { CalendarIcon, MessageCircle } from "lucide-react";
 import {
   useCreateBookingMutation,
   useGetHotelAvailabilityQuery,
@@ -14,6 +14,8 @@ import {
 import { useCurrency } from "@/lib/currency";
 import { useUser } from "@clerk/clerk-react";
 import { useNavigate } from "react-router";
+import AvailabilitySidebar from "./AvailabilitySidebar";
+import BookingConfirmationView from "./BookingConfirmationView";
 
 import {
   Dialog,
@@ -145,37 +147,10 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
         ? availability.roomTypes
         : hotel?.roomTypes?.length
         ? hotel.roomTypes
-        : null;
-    if (raw) {
-      return raw
-        .filter((r) => r.isActive !== false)
-        .map((r) => ({ ...r, roomKey: r.roomKey || r.type }));
-    }
-    const base = Number(hotel?.price) || 150;
-    return [
-      { roomKey: "single", type: "single", name: "Classic Single Room", price: base, totalRooms: 5 },
-      {
-        roomKey: "double",
-        type: "double",
-        name: "Superior Double Room",
-        price: Math.round(base * 1.3),
-        totalRooms: 5,
-      },
-      {
-        roomKey: "deluxe",
-        type: "deluxe",
-        name: "Deluxe Panoramic Room",
-        price: Math.round(base * 1.65),
-        totalRooms: 3,
-      },
-      {
-        roomKey: "suite",
-        type: "suite",
-        name: "Executive Luxury Suite",
-        price: Math.round(base * 2.15),
-        totalRooms: 2,
-      },
-    ];
+        : [];
+    return raw
+      .filter((r) => r.isActive !== false)
+      .map((r) => ({ ...r, roomKey: r.roomKey || r.type }));
   }, [availability, hotel]);
 
   // Pre-fill signed-in Clerk user details
@@ -324,131 +299,25 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
 
       <DialogContent className="max-w-5xl w-11/12 max-h-[90vh] overflow-y-auto rounded-2xl">
         {confirmedOrder ? (
-          <div className="py-6 px-4 text-center space-y-5 max-w-lg mx-auto">
-            <div className="w-16 h-16 rounded-full bg-green-100 text-green-600 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="h-9 w-9" />
-            </div>
-            <h3 className="text-2xl font-bold">Reservation Confirmed!</h3>
-            <p className="text-sm text-muted-foreground">
-              Reference:{" "}
-              <span className="font-mono font-bold text-black">
-                {confirmedOrder.booking?.bookingRef}
-              </span>
-            </p>
-
-            <div className="bg-gray-50 border rounded-xl p-4 text-left text-sm space-y-1.5">
-              <p>
-                <strong>Hotel:</strong> {hotel?.name}
-              </p>
-              <p>
-                <strong>Room:</strong> {confirmedOrder.roomsCount || 1} ×{" "}
-                {confirmedOrder.roomName} ({confirmedOrder.nights} night
-                {confirmedOrder.nights > 1 ? "s" : ""})
-              </p>
-              <p>
-                <strong>Total Amount:</strong>{" "}
-                {formatPrice(confirmedOrder.totalPrice)}
-              </p>
-              <p>
-                <strong>Checkout Method:</strong>{" "}
-                {confirmedOrder.booking?.paymentMethod === "whatsapp"
-                  ? `Direct Hotel WhatsApp (${hotel?.name})`
-                  : "Pay at Property"}
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
-              {confirmedOrder.whatsappOrderUrl && (
-                <Button
-                  asChild
-                  className="bg-green-600 hover:bg-green-700 text-white gap-2"
-                >
-                  <a
-                    href={confirmedOrder.whatsappOrderUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    Message {hotel?.name} on WhatsApp
-                  </a>
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setOpen(false);
-                  navigate("/account");
-                }}
-              >
-                View in My Bookings
-              </Button>
-            </div>
-          </div>
+          <BookingConfirmationView
+            hotel={hotel}
+            confirmedOrder={confirmedOrder}
+            formatPrice={formatPrice}
+            onViewBookings={() => {
+              setOpen(false);
+              navigate("/account");
+            }}
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
-            {/* Left Column: Live Per-Room Availability Calendar */}
-            <div className="md:col-span-2 border-b md:border-b-0 md:border-r border-gray-200 pb-5 md:pb-0 md:pr-5">
-              <DialogHeader>
-                <DialogTitle className="text-xl font-bold">
-                  Room Availability
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Showing live inventory for{" "}
-                  <span className="font-semibold text-gray-800">
-                    {selectedRoomObj?.name}
-                  </span>
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="flex flex-col items-center mt-3 space-y-3">
-                <Calendar
-                  mode="single"
-                  className="rounded-xl border shadow-sm"
-                  disabled={(d) => isDateBooked(d) || isPastDate(d)}
-                  modifiers={{
-                    booked: bookedDates,
-                    available: (date) => !isDateBooked(date) && !isPastDate(date),
-                    past: isPastDate,
-                  }}
-                  modifiersClassNames={{
-                    booked: "bg-red-600 text-white rounded-full pointer-events-none",
-                    available: "bg-emerald-50 text-emerald-800 font-medium rounded-full",
-                    past: "text-gray-300 pointer-events-none",
-                  }}
-                />
-                <div className="flex items-center gap-4 text-xs font-medium text-gray-600">
-                  <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-emerald-200 inline-block" />
-                    Available
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-red-600 inline-block" />
-                    Sold Out
-                  </span>
-                </div>
-
-                {/* Live Promo Codes Hint */}
-                {activeOffers.length > 0 && (
-                  <div className="w-full rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
-                    <p className="font-semibold flex items-center gap-1">
-                      <Tag className="h-3.5 w-3.5" /> Tap a Promo Code to Fill:
-                    </p>
-                    {activeOffers.slice(0, 6).map((o) => (
-                      <button
-                        key={o._id || o.code}
-                        type="button"
-                        onClick={() => setPromoInput(o.code)}
-                        className="block w-full text-left hover:underline"
-                      >
-                        • <strong>{o.code}</strong> — {o.discountPercent}% off
-                        {o.scope === "hotel" ? " [Hotel Exclusive]" : " [StayLux]"}
-                        {o.minNights > 1 ? ` (${o.minNights}+ nights)` : ""}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <AvailabilitySidebar
+              selectedRoomName={selectedRoomObj?.name}
+              bookedDates={bookedDates}
+              isDateBooked={isDateBooked}
+              isPastDate={isPastDate}
+              activeOffers={activeOffers}
+              onSelectPromoCode={setPromoInput}
+            />
 
             {/* Right Column: Reservation & WhatsApp Store Form */}
             <div className="md:col-span-3">
@@ -759,7 +628,11 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                         <Input
                           value={promoInput}
                           onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                          placeholder="e.g. STAYLUX10"
+                          placeholder={
+                            activeOffers[0]?.code
+                              ? `e.g. ${activeOffers[0].code}`
+                              : "Enter promo code"
+                          }
                         />
                         <Button
                           type="button"
@@ -854,7 +727,11 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                       </DialogClose>
                       <Button
                         type="submit"
-                        disabled={isLoading || availableRoomsForSelection === 0}
+                        disabled={
+                          isLoading ||
+                          roomTypes.length === 0 ||
+                          availableRoomsForSelection === 0
+                        }
                         className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
                       >
                         <MessageCircle className="h-4 w-4" />

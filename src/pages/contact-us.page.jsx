@@ -18,8 +18,9 @@ import {
   FaWhatsapp,
 } from "react-icons/fa";
 import { toast } from "sonner";
-import { useCreateContactMutation } from "@/lib/api";
-import InteractiveMap from "@/components/InteractiveMap";
+import { useCreateContactMutation, useGetSiteContentQuery } from "@/lib/api";
+import InteractiveMap from "@/components/common/InteractiveMap";
+import { ContactUsSkeleton } from "@/components/common/skeletons";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 18 },
@@ -31,6 +32,7 @@ const fadeUp = {
 };
 
 const ContactUs = () => {
+  const { data: siteContent, isLoading } = useGetSiteContentQuery();
   const {
     register,
     handleSubmit,
@@ -41,6 +43,24 @@ const ContactUs = () => {
   const [createContact, { isLoading: isSubmitting }] =
     useCreateContactMutation();
   const [sent, setSent] = useState(false);
+
+  if (isLoading) {
+    return <ContactUsSkeleton />;
+  }
+
+  const contact = {
+    ...(siteContent?.contact || {}),
+    socials: siteContent?.contact?.socials || {},
+  };
+
+  const whatsappDigits = (contact.whatsappNumber || "").replace(/[^0-9]/g, "");
+  const telHref = contact.phone
+    ? `tel:${contact.phone.replace(/[^0-9+]/g, "")}`
+    : "";
+
+  const headlineParts = (contact.headline || "Contact StayLux").split(" ");
+  const lastWord = headlineParts.length > 1 ? headlineParts.pop() : "";
+  const leadingHeadline = headlineParts.join(" ");
 
   const onSubmit = async (data) => {
     try {
@@ -63,20 +83,25 @@ const ContactUs = () => {
         className="max-w-7xl mx-auto mb-10 text-center md:text-left"
       >
         <span className="text-xs uppercase tracking-[0.2em] text-amber-600 font-semibold">
-          24/7 Hospitality Desk
+          {contact.eyebrow}
         </span>
         <h1 className="font-display text-4xl md:text-6xl font-bold mt-1">
-          Contact <span className="text-[#d49a2a]">StayLux</span>
+          {leadingHeadline}{" "}
+          {lastWord && <span className="text-[#d49a2a]">{lastWord}</span>}
         </h1>
         <p className="text-neutral-600 mt-2 max-w-2xl text-base md:text-lg">
-          Questions about reservations, bespoke group bookings, or hotel
-          partnerships — our dedicated concierge desk is ready to assist.
+          {contact.subtitle}
         </p>
       </motion.div>
 
       <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
         {/* Left Support Card (Full Height) */}
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" className="h-full">
+        <motion.div
+          variants={fadeUp}
+          initial="hidden"
+          animate="visible"
+          className="h-full"
+        >
           <Card className="rounded-3xl p-8 shadow-lg bg-white h-full flex flex-col justify-between space-y-6">
             <div className="space-y-6">
               <div className="flex items-center gap-4">
@@ -84,9 +109,9 @@ const ContactUs = () => {
                   <FaUser className="text-xl" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold">Global Concierge Support</h2>
+                  <h2 className="text-xl font-bold">{contact.supportTitle}</h2>
                   <p className="text-sm text-neutral-500">
-                    Available 24/7 via phone, email, and WhatsApp Store
+                    {contact.supportSubtitle}
                   </p>
                 </div>
               </div>
@@ -95,54 +120,56 @@ const ContactUs = () => {
                 <div className="flex items-center gap-3">
                   <FaEnvelope className="text-amber-600 shrink-0" />
                   <a
-                    href="mailto:support@staylux.com"
+                    href={`mailto:${contact.email}`}
                     className="font-medium hover:text-amber-700"
                   >
-                    support@staylux.com
+                    {contact.email}
                   </a>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <FaPhone className="text-amber-600 shrink-0" />
-                  <a
-                    href="tel:+94771231234"
-                    className="font-medium hover:text-amber-700"
-                  >
-                    +94 77 123 1234
-                  </a>
-                </div>
+                {contact.phone && (
+                  <div className="flex items-center gap-3">
+                    <FaPhone className="text-amber-600 shrink-0" />
+                    <a
+                      href={telHref}
+                      className="font-medium hover:text-amber-700"
+                    >
+                      {contact.phone}
+                    </a>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-3">
                   <FaMapMarkerAlt className="text-amber-600 shrink-0" />
-                  <span>Colombo 03, Sri Lanka</span>
+                  <span>{contact.address}</span>
                 </div>
               </div>
 
               {/* Direct WhatsApp & FAQ Callout */}
               <div className="rounded-2xl bg-neutral-50 border border-neutral-200 p-5 space-y-3">
                 <h3 className="font-semibold text-sm text-neutral-900">
-                  Need Immediate Reservation Help?
+                  {contact.calloutTitle}
                 </h3>
                 <p className="text-xs text-neutral-600 leading-relaxed">
-                  Chat directly with our reservations desk on WhatsApp for
-                  instant room holds, airport transfers, or special celebration
-                  requests, or browse our Help & FAQ guide.
+                  {contact.calloutDescription}
                 </p>
                 <div className="flex flex-wrap gap-2.5 pt-1">
-                  <Button
-                    asChild
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                  >
-                    <a
-                      href="https://wa.me/94771231234?text=Hello%20StayLux%20Support!"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  {whatsappDigits.length >= 7 && (
+                    <Button
+                      asChild
+                      size="sm"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                     >
-                      <FaWhatsapp className="h-4 w-4" />
-                      Chat on WhatsApp
-                    </a>
-                  </Button>
+                      <a
+                        href={`https://wa.me/${whatsappDigits}?text=Hello%20StayLux%20Support!`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <FaWhatsapp className="h-4 w-4" />
+                        Chat on WhatsApp
+                      </a>
+                    </Button>
+                  )}
                   <Button asChild size="sm" variant="outline">
                     <Link to="/faq">Visit Help & FAQ</Link>
                   </Button>
@@ -155,49 +182,62 @@ const ContactUs = () => {
                 Follow StayLux Journeys
               </span>
               <div className="flex gap-4">
-                <a
-                  href="https://facebook.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Facebook"
-                  className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
-                >
-                  <FaFacebook />
-                </a>
-                <a
-                  href="https://twitter.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Twitter"
-                  className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
-                >
-                  <FaTwitter />
-                </a>
-                <a
-                  href="https://instagram.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Instagram"
-                  className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
-                >
-                  <FaInstagram />
-                </a>
-                <a
-                  href="https://linkedin.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="LinkedIn"
-                  className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
-                >
-                  <FaLinkedin />
-                </a>
+                {contact.socials?.facebook && (
+                  <a
+                    href={contact.socials.facebook}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Facebook"
+                    className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
+                  >
+                    <FaFacebook />
+                  </a>
+                )}
+                {contact.socials?.twitter && (
+                  <a
+                    href={contact.socials.twitter}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Twitter"
+                    className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
+                  >
+                    <FaTwitter />
+                  </a>
+                )}
+                {contact.socials?.instagram && (
+                  <a
+                    href={contact.socials.instagram}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Instagram"
+                    className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
+                  >
+                    <FaInstagram />
+                  </a>
+                )}
+                {contact.socials?.linkedin && (
+                  <a
+                    href={contact.socials.linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="LinkedIn"
+                    className="text-xl text-neutral-600 hover:text-neutral-950 transition-colors"
+                  >
+                    <FaLinkedin />
+                  </a>
+                )}
               </div>
             </div>
           </Card>
         </motion.div>
 
         {/* Right Contact Form Card (Full Height) */}
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" className="h-full">
+        <motion.div
+          variants={fadeUp}
+          initial="hidden"
+          animate="visible"
+          className="h-full"
+        >
           <Card className="rounded-3xl p-8 shadow-lg bg-white h-full flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-4 mb-6">
@@ -207,7 +247,7 @@ const ContactUs = () => {
                 <div>
                   <h2 className="text-xl font-bold">Send Us a Message</h2>
                   <p className="text-sm text-neutral-500">
-                    We typically respond within 2 hours
+                    {contact.responseTimeNote}
                   </p>
                 </div>
               </div>
@@ -287,11 +327,11 @@ const ContactUs = () => {
         </motion.div>
       </div>
 
-      {/* Working Interactive Colombo Map */}
+      {/* Working Interactive Map */}
       <div className="max-w-7xl mx-auto mt-10">
         <InteractiveMap
-          location="Colombo, Sri Lanka"
-          title="StayLux Headquarters — Colombo"
+          location={contact.mapLocation || "Colombo, Sri Lanka"}
+          title={contact.mapTitle || "StayLux Headquarters"}
           className="h-80 md:h-96"
         />
       </div>

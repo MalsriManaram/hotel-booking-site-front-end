@@ -13,13 +13,13 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import HotelCard from "@/components/HotelCard";
-import PriceRangeFilter from "@/components/PriceRangeFilter";
-import RatingFilter from "@/components/RatingFilter";
+import HotelCard from "@/components/hotels/HotelCard";
+import PriceRangeFilter from "@/components/hotels/PriceRangeFilter";
+import RatingFilter from "@/components/hotels/RatingFilter";
 import {
   useGetHotelsQuery,
   useGetHotelsForSearchQueryQuery,
-  useGetHotelLocationsQuery,
+  useGetHotelFiltersQuery,
   useGetWishlistQuery,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
@@ -34,24 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-const AMENITY_OPTIONS = [
-  "Free Wi-Fi",
-  "Restaurant",
-  "Swimming Pool",
-  "Spa & Wellness",
-  "Airport Shuttle",
-  "Air Conditioning",
-  "Coffee maker",
-];
-
-// Different intent set from the Home page: phrased as full requests that exercise the interpreter
-const SUGGESTED_INTENTS = [
-  { title: "Anniversary weekend", prompt: "Romantic stay in Paris under $250 rated 4.5+" },
-  { title: "Harbour views", prompt: "Waterfront hotel in Sydney with restaurant" },
-  { title: "Quiet & cultural", prompt: "Peaceful garden retreat in Kyoto with spa" },
-  { title: "Value city break", prompt: "Affordable central hotel with free wifi" },
-];
 
 const roundDown = (v, s) => Math.floor(v / s) * s;
 const roundUp = (v, s) => Math.ceil(v / s) * s;
@@ -82,10 +64,14 @@ const ExploreHotelsPage = () => {
     if (dest) setSelectedLocation(dest);
   }, [searchParams]);
 
-  // Catalog-wide data for bounds, histogram, rating counts and place lookup
+  // Catalog-wide data for bounds, histogram, rating counts, amenities, intents and place lookup
   const { data: allHotels = [] } = useGetHotelsQuery();
-  const { data: locData } = useGetHotelLocationsQuery();
-  const locations = locData?.locations || ["ALL"];
+  const { data: filtersData, isLoading: loadingFilters } =
+    useGetHotelFiltersQuery();
+  const locations = filtersData?.locations || ["ALL"];
+  const amenityOptions = filtersData?.amenityCounts || [];
+  const amenityNames = filtersData?.amenities || [];
+  const suggestedIntents = filtersData?.suggestedIntents || [];
 
   const allPrices = useMemo(
     () => allHotels.map((h) => Number(h.price) || 0).filter((p) => p > 0),
@@ -137,7 +123,7 @@ const ExploreHotelsPage = () => {
       return;
     }
 
-    const parsed = parseHotelQuery(input, locationLookup);
+    const parsed = parseHotelQuery(input, locationLookup, amenityNames);
     const applied = [];
 
     if (parsed.location) {
@@ -249,26 +235,39 @@ const ExploreHotelsPage = () => {
 
       <RatingFilter ratings={allRatings} value={minRating} onChange={setMinRating} />
 
-      {/* Amenities */}
+      {/* Amenities (DB-driven from live hotel catalog) */}
       <div className="space-y-2">
         <label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
           Amenities
         </label>
         <div className="space-y-1.5">
-          {AMENITY_OPTIONS.map((am) => (
-            <label
-              key={am}
-              className="flex items-center gap-2.5 text-sm text-neutral-700 cursor-pointer select-none"
-            >
-              <input
-                type="checkbox"
-                checked={selectedAmenities.includes(am)}
-                onChange={() => toggleAmenity(am)}
-                className="rounded border-neutral-300 accent-neutral-950 h-4 w-4"
-              />
-              <span>{am}</span>
-            </label>
-          ))}
+          {loadingFilters ? (
+            [...Array(5)].map((_, i) => (
+              <Skeleton key={i} className="h-5 w-full rounded" />
+            ))
+          ) : amenityOptions.length === 0 ? (
+            <p className="text-xs text-neutral-400">No amenities listed yet.</p>
+          ) : (
+            amenityOptions.map(({ name: am, count }) => (
+              <label
+                key={am}
+                className="flex items-center justify-between gap-2 text-sm text-neutral-700 cursor-pointer select-none"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={selectedAmenities.includes(am)}
+                    onChange={() => toggleAmenity(am)}
+                    className="rounded border-neutral-300 accent-neutral-950 h-4 w-4 shrink-0"
+                  />
+                  <span className="truncate">{am}</span>
+                </span>
+                <span className="text-[11px] text-neutral-400 shrink-0">
+                  {count}
+                </span>
+              </label>
+            ))
+          )}
         </div>
       </div>
     </div>
@@ -304,7 +303,11 @@ const ExploreHotelsPage = () => {
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
                 onKeyDown={handleComposerKey}
-                placeholder="e.g. A quiet hotel in Kyoto with a spa, under $200, rated 4.5 or higher"
+                placeholder={
+                  suggestedIntents[0]?.prompt
+                    ? `e.g. ${suggestedIntents[0].prompt}`
+                    : "Describe destination, budget, rating, amenities, or vibe..."
+                }
                 className="w-full resize-none bg-transparent px-1 text-base md:text-lg text-white placeholder:text-neutral-500 focus:outline-none leading-relaxed"
               />
               <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
@@ -333,20 +336,33 @@ const ExploreHotelsPage = () => {
               </div>
             </div>
 
-            {/* Suggested requests */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
-              {SUGGESTED_INTENTS.map((s) => (
-                <button
-                  key={s.title}
-                  type="button"
-                  onClick={() => runAiSearch(s.prompt)}
-                  className="text-left rounded-xl border border-white/10 hover:border-amber-400/50 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-2 transition-colors"
-                >
-                  <span className="block text-xs font-semibold text-amber-300">{s.title}</span>
-                  <span className="block text-[11px] text-neutral-400 line-clamp-2 mt-0.5">{s.prompt}</span>
-                </button>
-              ))}
-            </div>
+            {/* Suggested requests (dynamically generated from live DB hotels) */}
+            {(loadingFilters || suggestedIntents.length > 0) && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
+                {loadingFilters
+                  ? [...Array(4)].map((_, i) => (
+                      <Skeleton
+                        key={i}
+                        className="h-16 rounded-xl bg-white/10"
+                      />
+                    ))
+                  : suggestedIntents.map((s) => (
+                      <button
+                        key={s.title}
+                        type="button"
+                        onClick={() => runAiSearch(s.prompt)}
+                        className="text-left rounded-xl border border-white/10 hover:border-amber-400/50 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-2 transition-colors"
+                      >
+                        <span className="block text-xs font-semibold text-amber-300">
+                          {s.title}
+                        </span>
+                        <span className="block text-[11px] text-neutral-400 line-clamp-2 mt-0.5">
+                          {s.prompt}
+                        </span>
+                      </button>
+                    ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

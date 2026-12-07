@@ -24,9 +24,9 @@ import {
 import { useParams, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
-import BookingDialog from "@/components/BookingDialog";
-import HotelReviews from "@/components/HotelReviews";
-import InteractiveMap from "@/components/InteractiveMap";
+import BookingDialog from "@/components/bookings/booking-dialog/BookingDialog";
+import HotelReviews from "@/components/hotels/HotelReviews";
+import InteractiveMap from "@/components/common/InteractiveMap";
 
 const FALLBACK_HOTEL_IMAGE = "/assets/grid/308797093.jpg";
 
@@ -108,47 +108,11 @@ export default function HotelPage() {
     hotel.images && hotel.images.length > 0 ? hotel.images : [hotel.image];
   const activeImage =
     gallery[selectedImageIdx] || hotel.image || FALLBACK_HOTEL_IMAGE;
-  const amenities =
-    hotel.amenities && hotel.amenities.length > 0
-      ? hotel.amenities
-      : ["Free Wi-Fi", "Restaurant", "Flat-screen TV", "Coffee maker"];
-  const roomTypes =
-    hotel.roomTypes && hotel.roomTypes.length > 0
-      ? hotel.roomTypes
-      : [
-          {
-            type: "single",
-            name: "Classic Single Room",
-            price: hotel.price,
-            capacityAdults: 2,
-            capacityChildren: 1,
-            totalRooms: 5,
-          },
-          {
-            type: "double",
-            name: "Superior Double Room",
-            price: Math.round(hotel.price * 1.3),
-            capacityAdults: 3,
-            capacityChildren: 2,
-            totalRooms: 5,
-          },
-          {
-            type: "deluxe",
-            name: "Deluxe Panoramic Room",
-            price: Math.round(hotel.price * 1.65),
-            capacityAdults: 4,
-            capacityChildren: 2,
-            totalRooms: 3,
-          },
-          {
-            type: "suite",
-            name: "Executive Luxury Suite",
-            price: Math.round(hotel.price * 2.15),
-            capacityAdults: 5,
-            capacityChildren: 3,
-            totalRooms: 2,
-          },
-        ];
+  const amenities = Array.isArray(hotel.amenities) ? hotel.amenities : [];
+  const roomTypes = Array.isArray(hotel.roomTypes)
+    ? hotel.roomTypes.filter((rt) => rt.isActive !== false)
+    : [];
+  const cancellationHours = hotel.policies?.freeCancellationHours;
 
   const reviewCount = hotel.reviews ? hotel.reviews.toLocaleString() : "0";
 
@@ -252,13 +216,21 @@ export default function HotelPage() {
                 {`(${reviewCount} reviews)`}
               </span>
             </div>
-            <Badge
-              variant="outline"
-              className="gap-1 text-emerald-700 border-emerald-200 bg-emerald-50"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Free cancellation ({hotel.policies?.freeCancellationHours ?? 48}h)
-            </Badge>
+            {cancellationHours !== undefined && cancellationHours !== null && (
+              <Badge
+                variant="outline"
+                className={
+                  Number(cancellationHours) > 0
+                    ? "gap-1 text-emerald-700 border-emerald-200 bg-emerald-50"
+                    : "gap-1 text-neutral-700 border-neutral-200 bg-neutral-50"
+                }
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {Number(cancellationHours) > 0
+                  ? `Free cancellation (${cancellationHours}h)`
+                  : "Non-refundable rate"}
+              </Badge>
+            )}
           </div>
 
           <p className="text-neutral-700 leading-relaxed">{hotel.description}</p>
@@ -292,41 +264,47 @@ export default function HotelPage() {
             </div>
           )}
 
-          <Card className="rounded-2xl bg-white">
-            <CardContent className="p-5">
-              <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                <Wifi className="h-4 w-4 text-amber-600" /> Property Amenities
-              </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {amenities.map((item) => (
-                  <div
-                    key={item}
-                    className="flex items-center text-sm text-neutral-700"
-                  >
-                    <Check className="h-4 w-4 mr-2 text-emerald-600 shrink-0" />
-                    <span>{item}</span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          {amenities.length > 0 && (
+            <Card className="rounded-2xl bg-white">
+              <CardContent className="p-5">
+                <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                  <Wifi className="h-4 w-4 text-amber-600" /> Property Amenities
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {amenities.map((item) => (
+                    <div
+                      key={item}
+                      className="flex items-center text-sm text-neutral-700"
+                    >
+                      <Check className="h-4 w-4 mr-2 text-emerald-600 shrink-0" />
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
-          <div className="grid grid-cols-2 gap-4 text-sm bg-white border border-neutral-200 rounded-2xl p-4">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-amber-600 shrink-0" />
-              <span>
-                <strong>Check-In:</strong> From{" "}
-                {hotel.policies?.checkIn || "14:00"}
-              </span>
+          {(hotel.policies?.checkIn || hotel.policies?.checkOut) && (
+            <div className="grid grid-cols-2 gap-4 text-sm bg-white border border-neutral-200 rounded-2xl p-4">
+              {hotel.policies?.checkIn && (
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+                  <span>
+                    <strong>Check-In:</strong> From {hotel.policies.checkIn}
+                  </span>
+                </div>
+              )}
+              {hotel.policies?.checkOut && (
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+                  <span>
+                    <strong>Check-Out:</strong> Until {hotel.policies.checkOut}
+                  </span>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-amber-600 shrink-0" />
-              <span>
-                <strong>Check-Out:</strong> Until{" "}
-                {hotel.policies?.checkOut || "11:00"}
-              </span>
-            </div>
-          </div>
+          )}
 
           {/* High-Contrast Luxury Price & Book Now Action Bar */}
           <div className="flex items-center justify-between gap-4 bg-neutral-950 text-white p-5 rounded-2xl shadow-xl border border-amber-500/25">
@@ -355,10 +333,15 @@ export default function HotelPage() {
           <h2 className="font-display text-3xl font-bold">
             Available Room Categories
           </h2>
+          {roomTypes.length === 0 ? (
+            <Card className="rounded-2xl bg-white border-dashed">
+              <CardContent className="p-6 text-sm text-neutral-500">
+                No room categories are currently published for this property.
+              </CardContent>
+            </Card>
+          ) : (
           <div className="grid sm:grid-cols-2 gap-4">
-            {roomTypes
-              .filter((rt) => rt.isActive !== false)
-              .map((rt) => {
+            {roomTypes.map((rt) => {
                 const rKey = rt.roomKey || rt.type;
                 return (
               <Card
@@ -396,6 +379,7 @@ export default function HotelPage() {
                 );
               })}
           </div>
+          )}
         </div>
 
         <div className="space-y-4">

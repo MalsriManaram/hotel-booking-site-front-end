@@ -1,10 +1,17 @@
 import { useSelector, useDispatch } from "react-redux";
-import { CURRENCIES, setCurrency } from "./features/currencySlice";
+import { BASE_CURRENCIES, setCurrency } from "./features/currencySlice";
 
-export function formatCurrencyAmount(usdAmount, currencyCode = "USD") {
+export function formatCurrencyAmount(
+  usdAmount,
+  currencyCode = "USD",
+  ratesMap = BASE_CURRENCIES
+) {
   const numeric = Number(usdAmount) || 0;
-  const cfg = CURRENCIES[currencyCode] || CURRENCIES.USD;
-  const converted = numeric * cfg.rate;
+  const cfg =
+    ratesMap?.[currencyCode] ||
+    ratesMap?.USD ||
+    BASE_CURRENCIES.USD;
+  const converted = numeric * (Number(cfg.rate) || 1);
 
   if (cfg.code === "LKR" || cfg.code === "JPY") {
     return `${cfg.symbol}${Math.round(converted).toLocaleString()}`;
@@ -18,15 +25,17 @@ export function formatCurrencyAmount(usdAmount, currencyCode = "USD") {
 
 export function useCurrency() {
   const dispatch = useDispatch();
+  const rates = useSelector((state) => state.currency?.rates || BASE_CURRENCIES);
   const code = useSelector((state) => state.currency?.code || "USD");
-  const info = CURRENCIES[code] || CURRENCIES.USD;
+
+  const info = rates[code] || rates.USD || BASE_CURRENCIES.USD;
 
   return {
-    code,
+    code: info.code,
     symbol: info.symbol,
     rate: info.rate,
-    currencies: Object.values(CURRENCIES),
+    currencies: Object.values(rates),
     changeCurrency: (nextCode) => dispatch(setCurrency(nextCode)),
-    formatPrice: (usdAmount) => formatCurrencyAmount(usdAmount, code),
+    formatPrice: (usdAmount) => formatCurrencyAmount(usdAmount, info.code, rates),
   };
 }

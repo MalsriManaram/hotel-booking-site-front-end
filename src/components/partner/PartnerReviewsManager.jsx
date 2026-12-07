@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { MessageSquareReply, Star } from "lucide-react";
 import { useGetPartnerReviewsQuery, useReplyToReviewMutation } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
+import { ReviewListSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,9 +32,7 @@ export default function PartnerReviewsManager() {
   };
 
   if (isLoading) {
-    return (
-      <p className="text-sm text-muted-foreground">Loading guest reviews...</p>
-    );
+    return <ReviewListSkeleton count={3} />;
   }
 
   if (reviews.length === 0) {

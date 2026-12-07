@@ -9,6 +9,7 @@ import {
   useDeleteReviewMutation,
 } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
+import { ReviewListSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -239,9 +240,7 @@ const HotelReviews = ({ hotelId, hotelRating, hotelReviewsCount }) => {
         {/* Written Reviews Feed */}
         <div className="lg:col-span-2 space-y-4">
           {isLoading ? (
-            <Card className="rounded-2xl p-8 text-center bg-white">
-              <p className="text-sm text-muted-foreground">Loading guest reviews...</p>
-            </Card>
+            <ReviewListSkeleton count={3} />
           ) : isError || reviews.length === 0 ? (
             <Card className="rounded-2xl p-8 text-center bg-gray-50/70 border-dashed">
               <p className="font-medium text-gray-700">
