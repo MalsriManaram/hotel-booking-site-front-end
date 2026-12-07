@@ -1,8 +1,16 @@
 import { createSlice } from "@reduxjs/toolkit";
 
-// Base fallback currency before DB exchangeRates hydrate from /api/site-content
+// Default currencies available immediately on first paint (hydrated/overridden from DB /api/site-content)
 export const BASE_CURRENCIES = {
   USD: { code: "USD", symbol: "$", rate: 1, label: "USD ($)" },
+  LKR: { code: "LKR", symbol: "Rs. ", rate: 300, label: "LKR (Rs.)" },
+  EUR: { code: "EUR", symbol: "€", rate: 0.92, label: "EUR (€)" },
+  GBP: { code: "GBP", symbol: "£", rate: 0.79, label: "GBP (£)" },
+  AUD: { code: "AUD", symbol: "A$", rate: 1.54, label: "AUD (A$)" },
+  JPY: { code: "JPY", symbol: "¥", rate: 155, label: "JPY (¥)" },
+  INR: { code: "INR", symbol: "₹", rate: 84, label: "INR (₹)" },
+  SGD: { code: "SGD", symbol: "S$", rate: 1.34, label: "SGD (S$)" },
+  AED: { code: "AED", symbol: "AED ", rate: 3.67, label: "AED (د.إ)" },
 };
 
 const savedCurrency =

@@ -63,7 +63,7 @@ const AdminDashboardPage = () => {
     { id: "offers", label: "Offers & Promos" },
     { id: "destinations", label: "Destinations" },
     { id: "faqs", label: "FAQs" },
-    { id: "pages", label: "About & Contact" },
+    { id: "pages", label: "Pages & Currencies" },
     { id: "ai", label: "AI Budget" },
     { id: "contacts", label: `Inquiries (${contacts.length})` },
   ];

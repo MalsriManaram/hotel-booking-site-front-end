@@ -111,7 +111,7 @@ function Navigation() {
               <p className="text-[11px] uppercase tracking-wider font-bold text-neutral-500 px-2.5 py-1.5">
                 Display Currency
               </p>
-              <div className="space-y-1">
+              <div className="space-y-1 max-h-72 overflow-y-auto pr-0.5">
                 {currencies.map((curr) => (
                   <button
                     key={curr.code}

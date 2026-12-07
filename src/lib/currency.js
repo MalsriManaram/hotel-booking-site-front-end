@@ -13,7 +13,7 @@ export function formatCurrencyAmount(
     BASE_CURRENCIES.USD;
   const converted = numeric * (Number(cfg.rate) || 1);
 
-  if (cfg.code === "LKR" || cfg.code === "JPY") {
+  if (cfg.code === "LKR" || cfg.code === "JPY" || cfg.code === "INR") {
     return `${cfg.symbol}${Math.round(converted).toLocaleString()}`;
   }
   const hasDecimals = Math.abs(converted % 1) > 0.01;

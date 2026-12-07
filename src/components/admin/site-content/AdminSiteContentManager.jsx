@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { RotateCcw } from "lucide-react";
+import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import {
   useGetSiteContentQuery,
   useUpdateSiteContentMutation,
@@ -10,9 +10,12 @@ import {
   mergeAboutContent,
   mergeContactContent,
 } from "@/lib/defaultSiteContent";
+import { BASE_CURRENCIES } from "@/lib/features/currencySlice";
 import { compressImageFile } from "@/lib/imageUtils";
 import { FormCardSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import AboutUsContentForm from "./AboutUsContentForm";
 import ContactUsContentForm from "./ContactUsContentForm";
 
@@ -26,6 +29,9 @@ export default function AdminSiteContentManager() {
   const [section, setSection] = useState("about");
   const [about, setAbout] = useState(() => mergeAboutContent());
   const [contact, setContact] = useState(() => mergeContactContent());
+  const [exchangeRates, setExchangeRates] = useState(() =>
+    Object.values(BASE_CURRENCIES).map((c) => ({ ...c }))
+  );
 
   useEffect(() => {
     if (!data) return;
@@ -40,6 +46,9 @@ export default function AdminSiteContentManager() {
       ...mergedContact,
       socials: { ...mergedContact.socials },
     });
+    if (Array.isArray(data.exchangeRates) && data.exchangeRates.length > 0) {
+      setExchangeRates(data.exchangeRates.map((r) => ({ ...r })));
+    }
   }, [data]);
 
   if (isLoading) {
@@ -74,6 +83,30 @@ export default function AdminSiteContentManager() {
       toast.success("Contact Us page & Footer updated live!");
     } catch (err) {
       toast.error(err?.data?.message || "Failed to update Contact Us page");
+    }
+  };
+
+  const handleSaveCurrencies = async (e) => {
+    e.preventDefault();
+    const cleaned = exchangeRates
+      .map((r) => ({
+        code: String(r.code || "").trim().toUpperCase(),
+        symbol: String(r.symbol || "").trim() || "$",
+        rate: Number(r.rate),
+        label: String(r.label || "").trim() || String(r.code || "").trim().toUpperCase(),
+      }))
+      .filter((r) => r.code.length >= 2 && Number.isFinite(r.rate) && r.rate > 0);
+
+    if (cleaned.length === 0) {
+      toast.error("Please add at least one valid currency.");
+      return;
+    }
+
+    try {
+      await updateSiteContent({ exchangeRates: cleaned }).unwrap();
+      toast.success("Currencies & exchange rates updated live!");
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to update exchange rates");
     }
   };
 
@@ -122,6 +155,13 @@ export default function AdminSiteContentManager() {
           >
             Contact Us &amp; Footer
           </Button>
+          <Button
+            size="sm"
+            variant={section === "currencies" ? "default" : "outline"}
+            onClick={() => setSection("currencies")}
+          >
+            Currencies &amp; Rates ({exchangeRates.length})
+          </Button>
         </div>
 
         <Button
@@ -144,13 +184,155 @@ export default function AdminSiteContentManager() {
           onSubmit={handleSaveAbout}
           isSaving={isSaving}
         />
-      ) : (
+      ) : section === "contact" ? (
         <ContactUsContentForm
           contact={contact}
           setContact={setContact}
           onSubmit={handleSaveContact}
           isSaving={isSaving}
         />
+      ) : (
+        <form onSubmit={handleSaveCurrencies} className="space-y-4">
+          <Card className="rounded-2xl">
+            <CardContent className="p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-base">
+                    Display Currencies &amp; Exchange Rates (Base: 1 USD)
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    All hotel prices are stored in USD and converted live across
+                    the site using these rates.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  onClick={() =>
+                    setExchangeRates((prev) => [
+                      ...prev,
+                      { code: "", symbol: "", rate: 1, label: "" },
+                    ])
+                  }
+                >
+                  <Plus className="h-4 w-4" /> Add Currency
+                </Button>
+              </div>
+
+              <div className="space-y-2.5">
+                {exchangeRates.map((curr, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end border rounded-xl p-3 bg-neutral-50/70"
+                  >
+                    <div className="sm:col-span-2">
+                      <label className="text-[11px] font-semibold">Code *</label>
+                      <Input
+                        required
+                        maxLength={8}
+                        value={curr.code}
+                        disabled={curr.code === "USD" && idx === 0}
+                        onChange={(e) =>
+                          setExchangeRates((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, code: e.target.value.toUpperCase() }
+                                : item
+                            )
+                          )
+                        }
+                        placeholder="LKR"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-[11px] font-semibold">Symbol *</label>
+                      <Input
+                        required
+                        maxLength={12}
+                        value={curr.symbol}
+                        onChange={(e) =>
+                          setExchangeRates((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, symbol: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Rs. "
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="text-[11px] font-semibold">
+                        Rate per 1 USD *
+                      </label>
+                      <Input
+                        required
+                        type="number"
+                        step="any"
+                        min="0.0001"
+                        value={curr.rate}
+                        onChange={(e) =>
+                          setExchangeRates((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, rate: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="300"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="text-[11px] font-semibold">
+                        Dropdown Label *
+                      </label>
+                      <Input
+                        required
+                        maxLength={40}
+                        value={curr.label}
+                        onChange={(e) =>
+                          setExchangeRates((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, label: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="LKR (Rs.)"
+                      />
+                    </div>
+                    <div className="sm:col-span-1 flex justify-end">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        disabled={curr.code === "USD"}
+                        title={
+                          curr.code === "USD"
+                            ? "Base currency USD cannot be removed"
+                            : "Remove currency"
+                        }
+                        onClick={() =>
+                          setExchangeRates((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
+                        }
+                      >
+                        <Trash2 className="h-4 w-4 text-red-600" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="flex justify-end">
+            <Button type="submit" disabled={isSaving} className="gap-1.5">
+              <Save className="h-4 w-4" />
+              {isSaving ? "Saving..." : "Save Currencies & Rates"}
+            </Button>
+          </div>
+        </form>
       )}
     </div>
   );
