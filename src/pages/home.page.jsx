@@ -10,7 +10,6 @@ import coverImage from "/assets/hero/cover_image.jpg";
 const HomePage = () => {
   const { data: filtersData } = useGetHotelFiltersQuery();
   const maxDiscount = Number(filtersData?.maxActiveDiscount) || 0;
-  const cancelHours = filtersData?.commonCancellationHours;
   const activeDestinationsCount = Math.max(
     0,
     (filtersData?.locations?.length || 1) - 1

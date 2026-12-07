@@ -112,7 +112,6 @@ export default function HotelPage() {
   const roomTypes = Array.isArray(hotel.roomTypes)
     ? hotel.roomTypes.filter((rt) => rt.isActive !== false)
     : [];
-  const cancellationHours = hotel.policies?.freeCancellationHours;
 
   const reviewCount = hotel.reviews ? hotel.reviews.toLocaleString() : "0";
 

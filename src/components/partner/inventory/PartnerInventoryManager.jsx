@@ -66,11 +66,14 @@ export default function PartnerInventoryManager({ hotels = [] }) {
           totalRooms: String(rt.totalRooms),
         }))
       );
-      if (!blockForm.roomKey && inventory.roomTypes[0]) {
-        setBlockForm((p) => ({
-          ...p,
-          roomKey: inventory.roomTypes[0].roomKey || inventory.roomTypes[0].type,
-        }));
+      if (inventory.roomTypes.length > 0) {
+        const validKeys = inventory.roomTypes.map((rt) => rt.roomKey || rt.type);
+        const firstKey = validKeys[0];
+        setBlockForm((p) =>
+          p.roomKey && validKeys.includes(p.roomKey)
+            ? p
+            : { ...p, roomKey: firstKey }
+        );
       }
     }
   }, [inventory]);
