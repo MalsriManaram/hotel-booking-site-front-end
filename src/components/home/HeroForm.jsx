@@ -4,17 +4,16 @@ import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
 import { submit, resetSearch } from "@/lib/features/searchSlice";
 import { useGetHotelFiltersQuery } from "@/lib/api";
+import { resolveHotelFilters } from "@/lib/hotelFiltersFallback";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 
 const HeroForm = () => {
   const dispatch = useDispatch();
   const inputRef = useRef(null);
   const currentSearch = useSelector((state) => state.search.searchData);
-  const { data: filtersData, isLoading: loadingFilters } =
-    useGetHotelFiltersQuery();
-  const quickPrompts = filtersData?.quickPrompts || [];
+  const { data: filtersData } = useGetHotelFiltersQuery();
+  const { quickPrompts } = resolveHotelFilters(filtersData);
 
   const [query, setQuery] = useState(currentSearch.query || "");
   const [location, setLocation] = useState(currentSearch.location || "");
@@ -202,25 +201,19 @@ const HeroForm = () => {
           </div>
         )}
 
-        {(loadingFilters || quickPrompts.length > 0) && (
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-left">
-            <span className="text-xs font-semibold text-neutral-500">Try:</span>
-            {loadingFilters
-              ? [...Array(4)].map((_, i) => (
-                  <Skeleton key={i} className="h-6 w-40 rounded-full" />
-                ))
-              : quickPrompts.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => handleQuickPrompt(item)}
-                    className="text-xs bg-neutral-100 hover:bg-amber-100 hover:text-amber-950 text-neutral-700 px-2.5 py-1 rounded-full transition-colors"
-                  >
-                    {item}
-                  </button>
-                ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2 pt-1 text-left">
+          <span className="text-xs font-semibold text-neutral-500">Try:</span>
+          {quickPrompts.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => handleQuickPrompt(item)}
+              className="text-xs bg-neutral-100 hover:bg-amber-100 hover:text-amber-950 text-neutral-700 px-2.5 py-1 rounded-full transition-colors"
+            >
+              {item}
+            </button>
+          ))}
+        </div>
       </form>
     </div>
   );

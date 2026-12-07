@@ -24,6 +24,7 @@ import {
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { buildLocationLookup, parseHotelQuery } from "@/lib/parseHotelQuery";
+import { resolveHotelFilters } from "@/lib/hotelFiltersFallback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -66,12 +67,13 @@ const ExploreHotelsPage = () => {
 
   // Catalog-wide data for bounds, histogram, rating counts, amenities, intents and place lookup
   const { data: allHotels = [] } = useGetHotelsQuery();
-  const { data: filtersData, isLoading: loadingFilters } =
-    useGetHotelFiltersQuery();
-  const locations = filtersData?.locations || ["ALL"];
-  const amenityOptions = filtersData?.amenityCounts || [];
-  const amenityNames = filtersData?.amenities || [];
-  const suggestedIntents = filtersData?.suggestedIntents || [];
+  const { data: filtersData } = useGetHotelFiltersQuery();
+  const {
+    locations,
+    amenityCounts: amenityOptions,
+    amenities: amenityNames,
+    suggestedIntents,
+  } = resolveHotelFilters(filtersData, allHotels);
 
   const allPrices = useMemo(
     () => allHotels.map((h) => Number(h.price) || 0).filter((p) => p > 0),
@@ -241,33 +243,27 @@ const ExploreHotelsPage = () => {
           Amenities
         </label>
         <div className="space-y-1.5">
-          {loadingFilters ? (
-            [...Array(5)].map((_, i) => (
-              <Skeleton key={i} className="h-5 w-full rounded" />
-            ))
-          ) : amenityOptions.length === 0 ? (
-            <p className="text-xs text-neutral-400">No amenities listed yet.</p>
-          ) : (
-            amenityOptions.map(({ name: am, count }) => (
-              <label
-                key={am}
-                className="flex items-center justify-between gap-2 text-sm text-neutral-700 cursor-pointer select-none"
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={selectedAmenities.includes(am)}
-                    onChange={() => toggleAmenity(am)}
-                    className="rounded border-neutral-300 accent-neutral-950 h-4 w-4 shrink-0"
-                  />
-                  <span className="truncate">{am}</span>
-                </span>
+          {amenityOptions.map(({ name: am, count }) => (
+            <label
+              key={am}
+              className="flex items-center justify-between gap-2 text-sm text-neutral-700 cursor-pointer select-none"
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <input
+                  type="checkbox"
+                  checked={selectedAmenities.includes(am)}
+                  onChange={() => toggleAmenity(am)}
+                  className="rounded border-neutral-300 accent-neutral-950 h-4 w-4 shrink-0"
+                />
+                <span className="truncate">{am}</span>
+              </span>
+              {count > 0 && (
                 <span className="text-[11px] text-neutral-400 shrink-0">
                   {count}
                 </span>
-              </label>
-            ))
-          )}
+              )}
+            </label>
+          ))}
         </div>
       </div>
     </div>
@@ -336,33 +332,24 @@ const ExploreHotelsPage = () => {
               </div>
             </div>
 
-            {/* Suggested requests (dynamically generated from live DB hotels) */}
-            {(loadingFilters || suggestedIntents.length > 0) && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
-                {loadingFilters
-                  ? [...Array(4)].map((_, i) => (
-                      <Skeleton
-                        key={i}
-                        className="h-16 rounded-xl bg-white/10"
-                      />
-                    ))
-                  : suggestedIntents.map((s) => (
-                      <button
-                        key={s.title}
-                        type="button"
-                        onClick={() => runAiSearch(s.prompt)}
-                        className="text-left rounded-xl border border-white/10 hover:border-amber-400/50 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-2 transition-colors"
-                      >
-                        <span className="block text-xs font-semibold text-amber-300">
-                          {s.title}
-                        </span>
-                        <span className="block text-[11px] text-neutral-400 line-clamp-2 mt-0.5">
-                          {s.prompt}
-                        </span>
-                      </button>
-                    ))}
-              </div>
-            )}
+            {/* Suggested requests (live DB hotels with reliable curated fallback) */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
+              {suggestedIntents.map((s) => (
+                <button
+                  key={s.title}
+                  type="button"
+                  onClick={() => runAiSearch(s.prompt)}
+                  className="text-left rounded-xl border border-white/10 hover:border-amber-400/50 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-2 transition-colors"
+                >
+                  <span className="block text-xs font-semibold text-amber-300">
+                    {s.title}
+                  </span>
+                  <span className="block text-[11px] text-neutral-400 line-clamp-2 mt-0.5">
+                    {s.prompt}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>

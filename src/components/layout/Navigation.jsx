@@ -135,29 +135,15 @@ function Navigation() {
           </Popover>
 
           <div className="hidden lg:flex items-center gap-2">
-            {!isAdmin && !isPartner && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  asChild
-                  className="text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 text-xs font-semibold"
-                >
-                  <Link to="/become-partner">List Your Property</Link>
-                </Button>
-                <SignedOut>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    asChild
-                    className="text-emerald-300 hover:bg-emerald-500/10 hover:text-emerald-200 text-xs font-semibold"
-                  >
-                    <Link to="/partner/sign-in">Partner Login</Link>
-                  </Button>
-                </SignedOut>
-              </>
-            )}
             <SignedOut>
+              <Button
+                variant="ghost"
+                size="sm"
+                asChild
+                className="text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 text-xs font-semibold"
+              >
+                <Link to="/become-partner">List Your Property</Link>
+              </Button>
               <Button
                 variant="ghost"
                 size="sm"
@@ -247,20 +233,13 @@ function Navigation() {
                     </Link>
                   </Button>
                 </div>
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <Link
-                    to="/partner/sign-in"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="text-emerald-400 font-semibold hover:underline"
-                  >
-                    Hotel Partner Login →
-                  </Link>
+                <div className="flex items-center justify-center text-xs pt-1">
                   <Link
                     to="/become-partner"
                     onClick={() => setMobileMenuOpen(false)}
                     className="text-amber-300 font-semibold hover:underline"
                   >
-                    List Your Property
+                    For Hotels: List Your Property →
                   </Link>
                 </div>
               </div>
@@ -282,14 +261,7 @@ function Navigation() {
                     onClick={() => setMobileMenuOpen(false)}
                     className="text-sm font-semibold text-amber-400 hover:underline"
                   >
-                    My Account & Bookings →
-                  </Link>
-                  <Link
-                    to="/become-partner"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="text-xs font-medium text-neutral-300 hover:text-amber-300"
-                  >
-                    List Your Property →
+                    My Account &amp; Bookings →
                   </Link>
                 </div>
               )}

@@ -5,10 +5,12 @@ import { useUser } from "@clerk/clerk-react";
 import HotelCard from "@/components/hotels/HotelCard";
 import LocationTab from "./LocationTab";
 import {
+  useGetHotelsQuery,
   useGetHotelsForSearchQueryQuery,
   useGetHotelFiltersQuery,
   useGetWishlistQuery,
 } from "@/lib/api";
+import { resolveHotelFilters } from "@/lib/hotelFiltersFallback";
 import { submit, resetSearch } from "@/lib/features/searchSlice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -27,10 +29,13 @@ const HotelListings = () => {
 
   const [selectedLocation, setSelectedLocation] = useState("ALL");
 
-  const { data: filtersData, isLoading: loadingFilters } =
-    useGetHotelFiltersQuery();
-  const locations = filtersData?.locations || ["ALL"];
-  const amenityFilters = (filtersData?.amenities || []).slice(0, 6);
+  const { data: allHotels = [] } = useGetHotelsQuery();
+  const { data: filtersData } = useGetHotelFiltersQuery();
+  const { locations, amenities: resolvedAmenities } = resolveHotelFilters(
+    filtersData,
+    allHotels
+  );
+  const amenityFilters = resolvedAmenities.slice(0, 5);
 
   const { data: wishlistData } = useGetWishlistQuery(undefined, {
     skip: !isSignedIn,
@@ -107,7 +112,7 @@ const HotelListings = () => {
               ? `Showing ${hotelList.length} curated ${
                   hotelList.length === 1 ? "property" : "properties"
                 } matching your preferences.`
-              : "Discover luxury hand-picked properties with instant WhatsApp reservation."}
+              : "Discover luxury hand-picked properties with verified StayLux bank-transfer booking."}
           </p>
         </div>
 
@@ -133,42 +138,34 @@ const HotelListings = () => {
       {/* Dynamic Location Tabs + Quick Amenity Chips */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
         <div className="flex items-center flex-wrap gap-2">
-          {loadingFilters
-            ? [...Array(5)].map((_, i) => (
-                <Skeleton key={i} className="h-9 w-20 rounded-full" />
-              ))
-            : locations.map((loc) => (
-                <LocationTab
-                  key={loc}
-                  selectedLocation={selectedLocation}
-                  name={loc}
-                  onClick={handleSelectedLocation}
-                />
-              ))}
+          {locations.map((loc) => (
+            <LocationTab
+              key={loc}
+              selectedLocation={selectedLocation}
+              name={loc}
+              onClick={handleSelectedLocation}
+            />
+          ))}
         </div>
 
         <div className="flex items-center flex-wrap gap-1.5">
-          {loadingFilters
-            ? [...Array(5)].map((_, i) => (
-                <Skeleton key={i} className="h-7 w-24 rounded-full" />
-              ))
-            : amenityFilters.map((am) => {
-                const active = (amenities || []).includes(am);
-                return (
-                  <button
-                    key={am}
-                    type="button"
-                    onClick={() => toggleAmenity(am)}
-                    className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                      active
-                        ? "bg-black text-white border-black"
-                        : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
-                    }`}
-                  >
-                    {am}
-                  </button>
-                );
-              })}
+          {amenityFilters.map((am) => {
+            const active = (amenities || []).includes(am);
+            return (
+              <button
+                key={am}
+                type="button"
+                onClick={() => toggleAmenity(am)}
+                className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                  active
+                    ? "bg-black text-white border-black"
+                    : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
+                }`}
+              >
+                {am}
+              </button>
+            );
+          })}
         </div>
       </div>
 

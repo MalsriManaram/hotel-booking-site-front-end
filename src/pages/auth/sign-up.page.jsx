@@ -42,13 +42,13 @@ const SignUpPage = () => {
       />
 
       <div className="mt-6 text-center text-xs text-neutral-600">
-        Want to list your hotel on StayLux?{" "}
+        Representing a hotel or resort?{" "}
         <Link
-          to="/partner/sign-up"
-          className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+          to="/become-partner"
+          className="inline-flex items-center gap-1 font-semibold text-amber-700 hover:underline"
         >
           <Building2 className="h-3.5 w-3.5" />
-          Register as a Hotel Partner
+          Learn about the StayLux Partner Program
         </Link>
       </div>
     </motion.main>

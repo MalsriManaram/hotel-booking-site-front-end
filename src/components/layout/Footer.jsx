@@ -155,14 +155,6 @@ const Footer = () => {
                   List Your Property
                 </Link>
               </li>
-              <li>
-                <Link
-                  to="/partner/sign-in"
-                  className="text-emerald-400 hover:text-emerald-300 transition-colors"
-                >
-                  Hotel Partner Login
-                </Link>
-              </li>
             </ul>
           </div>
 

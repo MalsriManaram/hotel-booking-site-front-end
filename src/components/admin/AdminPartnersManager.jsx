@@ -29,11 +29,12 @@ export default function AdminPartnersManager() {
         window.prompt(`Reason for rejecting ${app.businessName}:`) || "";
     }
     try {
-      await reviewApp({ id: app._id, status, rejectionReason }).unwrap();
+      const res = await reviewApp({ id: app._id, status, rejectionReason }).unwrap();
       toast.success(
-        status === "approved"
-          ? `${app.businessName} approved! Clerk role upgraded to Hotel Partner.`
-          : `Application for ${app.businessName} rejected.`
+        res?.message ||
+          (status === "approved"
+            ? `${app.businessName} approved!`
+            : `Application for ${app.businessName} rejected.`)
       );
     } catch (err) {
       toast.error(err?.data?.message || "Failed to review application");
