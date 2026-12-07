@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   CheckCircle2,
   Edit3,
   Eye,
@@ -49,7 +50,12 @@ export default function AdminHotelsManager() {
   const { formatPrice } = useCurrency();
   const [deleteHotel] = useDeleteHotelMutation();
   const [updateApproval] = useUpdateHotelApprovalMutation();
-  const { data: hotelsData = [], isLoading } = useGetAdminAllHotelsQuery();
+  const {
+    data: hotelsData = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useGetAdminAllHotelsQuery();
 
   const hotelList = Array.isArray(hotelsData)
     ? hotelsData
@@ -99,6 +105,17 @@ export default function AdminHotelsManager() {
 
   return (
     <div className="space-y-4">
+      {isError && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
+          <span className="flex items-center gap-2 font-medium">
+            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+            Could not load properties from the server.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <p className="text-sm text-muted-foreground">
           Review partner submissions, approve live listings, or manage platform
@@ -136,6 +153,14 @@ export default function AdminHotelsManager() {
 
       {isLoading ? (
         <CardsGridSkeleton count={4} columns={2} />
+      ) : filteredHotels.length === 0 ? (
+        <Card className="p-8 text-center rounded-2xl border-dashed">
+          <p className="text-muted-foreground">
+            {hotelFilter.trim()
+              ? `No properties matched "${hotelFilter.trim()}".`
+              : `No ${statusFilter === "ALL" ? "" : statusFilter} properties found.`}
+          </p>
+        </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredHotels.map((hotel) => {
@@ -150,16 +175,20 @@ export default function AdminHotelsManager() {
                 : "bg-neutral-200 text-neutral-800";
 
             return (
-              <Card key={hotel._id} className="rounded-2xl overflow-hidden">
-                <CardContent className="p-4 flex gap-4 items-start">
+              <Card key={hotel._id} className="rounded-2xl overflow-hidden bg-white">
+                <CardContent className="p-4 flex flex-col sm:flex-row gap-4 items-start">
                   <img
-                    src={hotel.image}
+                    src={hotel.image || "/assets/hero/hero.jpg"}
                     alt={hotel.name}
-                    className="w-24 h-24 rounded-xl object-cover shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = "/assets/hero/hero.jpg";
+                    }}
+                    className="w-full sm:w-24 h-40 sm:h-24 rounded-xl object-cover shrink-0 bg-neutral-100"
                   />
-                  <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex-1 min-w-0 space-y-1 w-full">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h3 className="font-bold text-base truncate">
+                      <h3 className="font-bold text-base truncate max-w-full">
                         {hotel.name}
                       </h3>
                       <Badge
@@ -181,12 +210,14 @@ export default function AdminHotelsManager() {
                       From {formatPrice(hotel.price)} / night •{" "}
                       {hotel.rating || "New"}★
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground break-words">
                       {hotel.roomTypes?.length || 0} room{" "}
                       {(hotel.roomTypes?.length || 0) === 1
                         ? "category"
                         : "categories"}
-                      {hotel.whatsappNumber ? ` • WA: ${hotel.whatsappNumber}` : ""}
+                      {hotel.whatsappNumber
+                        ? ` • Internal WA: ${hotel.whatsappNumber}`
+                        : ""}
                     </p>
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {st !== "approved" && (
@@ -221,8 +252,8 @@ export default function AdminHotelsManager() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-2">
-                    <Button size="sm" variant="ghost" asChild className="gap-1">
+                  <div className="flex sm:flex-col gap-2 w-full sm:w-auto shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0">
+                    <Button size="sm" variant="ghost" asChild className="gap-1 flex-1 sm:flex-none">
                       <Link to={`/hotels/${hotel._id}`}>
                         <Eye className="h-3.5 w-3.5" /> Preview
                       </Link>
@@ -231,14 +262,14 @@ export default function AdminHotelsManager() {
                       size="sm"
                       variant="outline"
                       onClick={() => setEditingHotel(hotel)}
-                      className="gap-1"
+                      className="gap-1 flex-1 sm:flex-none"
                     >
                       <Edit3 className="h-3.5 w-3.5" /> Edit
                     </Button>
 
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button size="sm" variant="destructive" className="gap-1">
+                        <Button size="sm" variant="destructive" className="gap-1 flex-1 sm:flex-none">
                           <Trash2 className="h-3.5 w-3.5" /> Delete
                         </Button>
                       </AlertDialogTrigger>
@@ -256,6 +287,7 @@ export default function AdminHotelsManager() {
                             onClick={() =>
                               handleDeleteHotel(hotel._id, hotel.name)
                             }
+                            className="bg-red-600 hover:bg-red-700 text-white"
                           >
                             Delete Hotel
                           </AlertDialogAction>

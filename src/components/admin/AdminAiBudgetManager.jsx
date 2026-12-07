@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   Cpu,
   Gauge,
   PowerOff,
@@ -54,7 +55,7 @@ const AI_MODE_OPTIONS = [
 ];
 
 const AdminAiBudgetManager = () => {
-  const { data, isLoading } = useGetAdminAiSettingsQuery();
+  const { data, isLoading, isError, refetch } = useGetAdminAiSettingsQuery();
   const [updateAiSettings, { isLoading: isSaving }] =
     useUpdateAdminAiSettingsMutation();
 
@@ -92,6 +93,17 @@ const AdminAiBudgetManager = () => {
 
   return (
     <div className="space-y-6">
+      {isError && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
+          <span className="flex items-center gap-2 font-medium">
+            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+            Could not load live AI budget settings from the server.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
       {/* Live Daily Usage & Auto-Guard Card */}
       <Card className="rounded-2xl bg-neutral-950 text-white border border-amber-500/25">
         <CardContent className="p-6 space-y-4">

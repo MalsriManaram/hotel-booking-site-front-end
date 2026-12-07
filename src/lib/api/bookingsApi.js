@@ -84,6 +84,20 @@ export const bookingsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Bookings", "AdminStats", "AdminFinance"],
     }),
+    deleteBookingAdmin: builder.mutation({
+      query: (id) => ({
+        url: `bookings/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: [
+        "Bookings",
+        "Availability",
+        "AdminStats",
+        "AdminFinance",
+        "PartnerBookings",
+        "PartnerFinance",
+      ],
+    }),
   }),
 });
 
@@ -98,4 +112,5 @@ export const {
   useCancelBookingMutation,
   useUpdateBookingStatusAdminMutation,
   useMarkBookingRefundedAdminMutation,
+  useDeleteBookingAdminMutation,
 } = bookingsApi;

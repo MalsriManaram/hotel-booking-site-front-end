@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/select";
 
 const FAQ_CATEGORIES = [
-  "Reservations & WhatsApp",
+  "Reservations & Bank Transfer",
   "Cancellations & Policies",
   "Pricing & Promos",
   "Account & Loyalty",
@@ -192,7 +192,10 @@ export default function AdminFaqsManager() {
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleDelete(f)}>
+                        <AlertDialogAction
+                          onClick={() => handleDelete(f)}
+                          className="bg-red-600 hover:bg-red-700 text-white"
+                        >
                           Delete
                         </AlertDialogAction>
                       </AlertDialogFooter>
@@ -224,7 +227,13 @@ export default function AdminFaqsManager() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {FAQ_CATEGORIES.map((c) => (
+                    {Array.from(
+                      new Set(
+                        form.category
+                          ? [form.category, ...FAQ_CATEGORIES]
+                          : FAQ_CATEGORIES
+                      )
+                    ).map((c) => (
                       <SelectItem key={c} value={c}>
                         {c}
                       </SelectItem>

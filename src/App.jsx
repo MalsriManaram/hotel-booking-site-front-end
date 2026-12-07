@@ -86,10 +86,10 @@ const App = () => {
                       <Route path="/faq" element={<FaqPage />} />
                       <Route path="/about-us" element={<AboutUs />} />
                       <Route path="/contact-us" element={<ContactUs />} />
-                      <Route path="/become-partner" element={<BecomePartnerPage />} />
                     </Route>
 
-                    {/* Hotel detail & legal pages stay reachable to guests, partners & admins */}
+                    {/* Hotel detail, partner onboarding & legal pages stay reachable to guests, partners & admins */}
+                    <Route path="/become-partner" element={<BecomePartnerPage />} />
                     <Route path="/hotels/:id" element={<HotelPage />} />
                     <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
                     <Route path="/terms" element={<TermsPage />} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   AlertTriangle,
   Building2,
   CheckCircle2,
@@ -41,7 +42,7 @@ const PAYOUT_BADGE = {
 
 export default function AdminFinanceManager() {
   const { formatPrice } = useCurrency();
-  const { data, isLoading } = useGetAdminFinanceSummaryQuery();
+  const { data, isLoading, isError, refetch } = useGetAdminFinanceSummaryQuery();
 
   const [updateDefaultRate, { isLoading: isSavingRate }] =
     useUpdatePlatformCommissionSettingsMutation();
@@ -189,6 +190,17 @@ export default function AdminFinanceManager() {
 
   return (
     <div className="space-y-6">
+      {isError && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
+          <span className="flex items-center gap-2 font-medium">
+            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+            Could not load finance summary from the server.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="rounded-2xl">
@@ -260,29 +272,9 @@ export default function AdminFinanceManager() {
             <p className="text-2xl font-bold mt-1 text-blue-700">
               {formatPrice(totals.pendingRefundsTotal || 0)}
             </p>
-            <form
-              onSubmit={handleSaveDefaultRate}
-              className="flex items-center gap-1.5 mt-2"
-            >
-              <Percent className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-              <Input
-                type="number"
-                step="0.5"
-                min={0}
-                max={50}
-                value={defaultRateInput}
-                onChange={(e) => setDefaultRateInput(e.target.value)}
-                className="h-7 w-16 text-xs"
-              />
-              <Button
-                type="submit"
-                size="sm"
-                disabled={isSavingRate}
-                className="h-7 text-xs px-2"
-              >
-                Save Cut %
-              </Button>
-            </form>
+            <p className="text-[11px] text-muted-foreground">
+              Default Website Cut: <strong>{data?.defaultCommissionRate ?? 10}%</strong>
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -290,18 +282,46 @@ export default function AdminFinanceManager() {
       {/* StayLux Official Bank Account & Payout Schedule Settings */}
       <Card className="rounded-2xl bg-white">
         <CardContent className="p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-amber-600" />
-            <div>
-              <h3 className="font-bold text-base">
-                StayLux Official Bank Transfer Account &amp; Policy Settings
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Shown to guests immediately after placing a booking. Controls
-                the unpaid hold expiry, 7-day refund window, and hotel payout
-                SLA due dates.
-              </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-4">
+            <div className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-amber-600 shrink-0" />
+              <div>
+                <h3 className="font-bold text-base">
+                  StayLux Official Bank Transfer Account &amp; Policy Settings
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Shown to guests immediately after placing a booking. Controls
+                  the unpaid hold expiry, refund window, website cut %, and
+                  hotel payout SLA due dates.
+                </p>
+              </div>
             </div>
+            <form
+              onSubmit={handleSaveDefaultRate}
+              className="flex items-center gap-2 shrink-0 bg-neutral-50 border rounded-xl px-3 py-2"
+            >
+              <Percent className="h-4 w-4 text-amber-600 shrink-0" />
+              <span className="text-xs font-semibold whitespace-nowrap">
+                Default Cut %:
+              </span>
+              <Input
+                type="number"
+                step="0.5"
+                min={0}
+                max={50}
+                value={defaultRateInput}
+                onChange={(e) => setDefaultRateInput(e.target.value)}
+                className="h-8 w-20 text-xs bg-white"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isSavingRate}
+                className="h-8 text-xs px-3"
+              >
+                Save %
+              </Button>
+            </form>
           </div>
 
           <form onSubmit={handleSaveBankSettings} className="space-y-4">
@@ -494,64 +514,77 @@ export default function AdminFinanceManager() {
                 </tr>
               </thead>
               <tbody>
-                {hotels.map((h) => {
-                  const totalOwedNow =
-                    (h.payoutPayable || 0) + (h.payoutOverdue || 0);
-                  const pb = h.payoutBankDetails || {};
-                  return (
-                    <tr key={h.hotelId} className="border-b last:border-0">
-                      <td className="p-2.5">
-                        <div className="font-bold">{h.hotelName}</div>
-                        <div className="text-muted-foreground">{h.location}</div>
-                        {pb.accountNumber ? (
-                          <div className="text-[11px] font-mono text-neutral-700 mt-0.5">
-                            {pb.bankName} • {pb.accountName} • {pb.accountNumber}
+                {hotels.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="p-6 text-center text-muted-foreground"
+                    >
+                      No hotels found yet.
+                    </td>
+                  </tr>
+                ) : (
+                  hotels.map((h) => {
+                    const totalOwedNow =
+                      (h.payoutPayable || 0) + (h.payoutOverdue || 0);
+                    const pb = h.payoutBankDetails || {};
+                    return (
+                      <tr key={h.hotelId} className="border-b last:border-0">
+                        <td className="p-2.5">
+                          <div className="font-bold">{h.hotelName}</div>
+                          <div className="text-muted-foreground">{h.location}</div>
+                          {pb.accountNumber ? (
+                            <div className="text-[11px] font-mono text-neutral-700 mt-0.5">
+                              {pb.bankName} • {pb.accountName} • {pb.accountNumber}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-amber-700 mt-0.5">
+                              No payout bank saved yet
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2.5">
+                          <Badge variant="outline">
+                            {h.effectiveCommissionRate}%
+                          </Badge>
+                        </td>
+                        <td className="p-2.5 text-blue-700 font-semibold">
+                          {formatPrice(h.payoutEscrowHeld || 0)}
+                        </td>
+                        <td className="p-2.5 text-amber-700 font-semibold">
+                          {formatPrice(h.payoutPayable || 0)}
+                        </td>
+                        <td className="p-2.5 text-red-700 font-bold">
+                          {formatPrice(h.payoutOverdue || 0)}
+                        </td>
+                        <td className="p-2.5 text-emerald-700 font-semibold">
+                          {formatPrice(h.payoutPaid || 0)}
+                        </td>
+                        <td className="p-2.5 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleEditHotelRate(h)}
+                              className="h-7 text-xs"
+                            >
+                              Set Cut %
+                            </Button>
+                            {totalOwedNow > 0 && (
+                              <Button
+                                size="sm"
+                                onClick={() => handleSettleHotelPayouts(h)}
+                                className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                              >
+                                <CheckCircle2 className="h-3 w-3" /> Send Payout
+                              </Button>
+                            )}
                           </div>
-                        ) : (
-                          <div className="text-[11px] text-amber-700 mt-0.5">
-                            No payout bank saved yet
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-2.5">
-                        <Badge variant="outline">
-                          {h.effectiveCommissionRate}%
-                        </Badge>
-                      </td>
-                      <td className="p-2.5 text-blue-700 font-semibold">
-                        {formatPrice(h.payoutEscrowHeld || 0)}
-                      </td>
-                      <td className="p-2.5 text-amber-700 font-semibold">
-                        {formatPrice(h.payoutPayable || 0)}
-                      </td>
-                      <td className="p-2.5 text-red-700 font-bold">
-                        {formatPrice(h.payoutOverdue || 0)}
-                      </td>
-                      <td className="p-2.5 text-emerald-700 font-semibold">
-                        {formatPrice(h.payoutPaid || 0)}
-                      </td>
-                      <td className="p-2.5 text-right space-x-2 whitespace-nowrap">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleEditHotelRate(h)}
-                          className="h-7 text-xs"
-                        >
-                          Set Cut %
-                        </Button>
-                        {totalOwedNow > 0 && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleSettleHotelPayouts(h)}
-                            className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
-                          >
-                            <CheckCircle2 className="h-3 w-3" /> Send Payout
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -577,7 +610,18 @@ export default function AdminFinanceManager() {
                 </tr>
               </thead>
               <tbody>
-                {ledger.map((row) => (
+                {ledger.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="p-6 text-center text-muted-foreground"
+                    >
+                      No payout ledger entries yet. Verified bookings will appear
+                      here automatically.
+                    </td>
+                  </tr>
+                ) : (
+                  ledger.map((row) => (
                   <tr key={row._id} className="border-b last:border-0">
                     <td className="p-2.5">
                       <div className="font-mono font-semibold">
@@ -585,7 +629,7 @@ export default function AdminFinanceManager() {
                       </div>
                       <div className="font-medium">{row.hotelName}</div>
                       <div className="text-muted-foreground">
-                        {row.guestName} • {row.status.replace(/_/g, " ")}
+                        {row.guestName} • {String(row.status || "").replace(/_/g, " ")}
                       </div>
                     </td>
                     <td className="p-2.5 font-semibold">
@@ -647,7 +691,8 @@ export default function AdminFinanceManager() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  ))
+                )}
               </tbody>
             </table>
           </div>

@@ -1,7 +1,7 @@
 import { SignIn, useClerk, useUser } from "@clerk/clerk-react";
 import { motion } from "framer-motion";
 import { Link, Navigate } from "react-router";
-import { Building2, LogOut, ShieldAlert } from "lucide-react";
+import { Building2, LogOut, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -18,25 +18,21 @@ const PartnerSignInPage = () => {
       return <Navigate to="/admin" replace />;
     }
 
-    // Normal guest account is strictly blocked from accessing or registering for the Partner Portal
     return (
       <main className="flex flex-col items-center justify-center min-h-[calc(100vh-80px)] px-4 py-12 bg-gradient-to-b from-neutral-50 to-white">
-        <Card className="max-w-md w-full rounded-3xl border-amber-200 shadow-lg">
+        <Card className="max-w-md w-full rounded-3xl border-neutral-200 shadow-lg">
           <CardContent className="p-8 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-              <ShieldAlert className="h-6 w-6" />
+              <Sparkles className="h-6 w-6" />
             </div>
             <h1 className="font-display text-2xl font-bold text-neutral-950">
-              Partner Portal Access Restricted
+              Switch to Your Partner Account
             </h1>
             <p className="text-sm text-neutral-600 leading-relaxed">
-              You are currently signed in with a standard{" "}
-              <strong>StayLux Guest account</strong>. Normal guest accounts
-              cannot register or sign in as Hotel Partners.
-            </p>
-            <p className="text-xs text-neutral-500">
-              If you have an approved Hotel Partner account, sign out first and
-              log in with your partner credentials.
+              You are currently signed in with your{" "}
+              <strong>StayLux Traveler account</strong>. Hotel Partner tools
+              use a separate business login so your personal trips and property
+              management stay neatly organized.
             </p>
             <div className="flex flex-col gap-2.5 pt-2">
               <Button
@@ -44,10 +40,10 @@ const PartnerSignInPage = () => {
                 className="w-full bg-neutral-950 hover:bg-neutral-800 text-white gap-2"
               >
                 <LogOut className="h-4 w-4" />
-                Sign Out &amp; Use Partner Account
+                Sign Out &amp; Sign In as Partner
               </Button>
               <Button asChild variant="outline" className="w-full">
-                <Link to="/account">Return to My Guest Account</Link>
+                <Link to="/account">Return to My Account</Link>
               </Button>
             </div>
           </CardContent>
@@ -68,11 +64,11 @@ const PartnerSignInPage = () => {
           <Building2 className="h-3.5 w-3.5" /> StayLux Partner Extranet
         </span>
         <h1 className="font-display text-3xl font-bold text-white pt-1">
-          Approved Hotel Partner Sign In
+          Hotel Partner Sign In
         </h1>
         <p className="text-xs text-neutral-300 leading-relaxed">
-          Manage your hotel properties, room categories, automatic &amp; manual
-          room availability, hotel offers, and tracked net payouts.
+          Sign in with your StayLux Hotel Partner account to manage properties,
+          room availability, seasonal offers, and scheduled payouts.
         </p>
       </div>
 
@@ -88,18 +84,15 @@ const PartnerSignInPage = () => {
       />
 
       <div className="mt-6 flex flex-col sm:flex-row items-center gap-3 text-xs text-neutral-400">
-        <span>
-          Want to list your property?{" "}
-          <Link
-            to="/become-partner"
-            className="font-semibold text-amber-300 hover:underline"
-          >
-            Submit a Partnership Inquiry
-          </Link>
-        </span>
+        <Link
+          to="/become-partner"
+          className="font-semibold text-amber-300 hover:underline"
+        >
+          ← Back to Partner Program
+        </Link>
         <span className="hidden sm:inline text-neutral-600">|</span>
         <Link to="/sign-in" className="hover:underline text-neutral-300">
-          Looking for Guest Sign In?
+          Looking for Traveler Sign In?
         </Link>
       </div>
     </motion.main>

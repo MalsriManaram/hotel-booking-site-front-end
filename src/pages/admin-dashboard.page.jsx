@@ -27,10 +27,18 @@ const AdminDashboardPage = () => {
 
   const { data: stats, isLoading: loadingStats } = useGetAdminStatsQuery();
   const { data: hotelsData = [] } = useGetAdminAllHotelsQuery();
-  const { data: bookingsData, isLoading: loadingBookings } =
-    useGetAllBookingsQuery();
-  const { data: contactsData, isLoading: loadingContacts } =
-    useGetAllContactsQuery();
+  const {
+    data: bookingsData,
+    isLoading: loadingBookings,
+    isError: bookingsError,
+    refetch: refetchBookings,
+  } = useGetAllBookingsQuery();
+  const {
+    data: contactsData,
+    isLoading: loadingContacts,
+    isError: contactsError,
+    refetch: refetchContacts,
+  } = useGetAllContactsQuery();
 
   const hotels = Array.isArray(hotelsData) ? hotelsData : hotelsData?.hotels || [];
   const bookings = bookingsData?.bookings || [];
@@ -156,16 +164,16 @@ const AdminDashboardPage = () => {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-b pb-3">
+      <div className="flex flex-wrap gap-1.5 bg-neutral-100/90 border border-neutral-200/80 p-1.5 rounded-2xl">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
               activeTab === tab.id
-                ? "bg-black text-white"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                ? "bg-neutral-950 text-amber-300 shadow-xs"
+                : "text-neutral-700 hover:bg-white hover:text-neutral-950"
             }`}
           >
             {tab.label}
@@ -177,6 +185,8 @@ const AdminDashboardPage = () => {
         <AdminBookingsManager
           bookings={bookings}
           isLoading={loadingBookings}
+          isError={bookingsError}
+          onRetry={refetchBookings}
         />
       )}
       {activeTab === "hotels" && <AdminHotelsManager />}
@@ -191,6 +201,8 @@ const AdminDashboardPage = () => {
         <AdminContactsManager
           contacts={contacts}
           isLoading={loadingContacts}
+          isError={contactsError}
+          onRetry={refetchContacts}
         />
       )}
     </main>

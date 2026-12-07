@@ -152,7 +152,7 @@ export default function AdminOffersManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-muted-foreground">
           Promo codes created here immediately work inside the Booking Dialog,
           Offers page, and AI Concierge.
@@ -259,7 +259,10 @@ export default function AdminOffersManager() {
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleDelete(offer)}>
+                        <AlertDialogAction
+                          onClick={() => handleDelete(offer)}
+                          className="bg-red-600 hover:bg-red-700 text-white"
+                        >
                           Delete Offer
                         </AlertDialogAction>
                       </AlertDialogFooter>

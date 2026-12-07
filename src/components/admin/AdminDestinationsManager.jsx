@@ -155,7 +155,7 @@ export default function AdminDestinationsManager() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-muted-foreground">
           Manage city dossiers displayed on the Destinations page and curated
           itineraries used by the Concierge.
@@ -174,15 +174,19 @@ export default function AdminDestinationsManager() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {destinations.map((d) => (
-            <Card key={d._id} className="rounded-2xl overflow-hidden">
-              <CardContent className="p-4 flex gap-4 items-center">
+            <Card key={d._id} className="rounded-2xl overflow-hidden bg-white">
+              <CardContent className="p-4 flex flex-col sm:flex-row gap-4 sm:items-center">
                 <img
-                  src={d.image}
+                  src={d.image || "/assets/hero/hero.jpg"}
                   alt={d.city}
-                  className="w-24 h-24 rounded-xl object-cover shrink-0 bg-neutral-100"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = "/assets/hero/hero.jpg";
+                  }}
+                  className="w-full sm:w-24 h-36 sm:h-24 rounded-xl object-cover shrink-0 bg-neutral-100"
                 />
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0 space-y-1 w-full">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-bold text-base truncate">
                       {d.city}, {d.country}
                     </h3>
@@ -198,7 +202,7 @@ export default function AdminDestinationsManager() {
                   </p>
                 </div>
 
-                <div className="flex flex-col items-end gap-2 shrink-0">
+                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0">
                   <Switch
                     checked={Boolean(d.isActive)}
                     onCheckedChange={() => handleToggle(d)}
@@ -227,7 +231,10 @@ export default function AdminDestinationsManager() {
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleDelete(d)}>
+                          <AlertDialogAction
+                            onClick={() => handleDelete(d)}
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                          >
                             Delete
                           </AlertDialogAction>
                         </AlertDialogFooter>

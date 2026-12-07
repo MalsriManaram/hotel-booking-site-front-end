@@ -9,12 +9,11 @@ import {
   CalendarClock,
   CheckCircle2,
   FileCheck2,
+  Headphones,
   KeyRound,
   Landmark,
-  Lock,
   LogOut,
   Mail,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -36,67 +35,67 @@ const PARTNER_PILLARS = [
   {
     icon: Landmark,
     accent: "bg-amber-100 text-amber-700",
-    title: "Verified Bank Transfer Bookings Only",
+    title: "Seamless Bank-Transfer Reservations",
     description:
-      "Every reservation is settled via bank transfer to StayLux and manually verified by Admin before confirmation — eliminating fake bookings and card chargebacks.",
+      "Every booking is processed and verified through StayLux's official bank transfer desk before confirmation, ensuring dependable occupancy for your property.",
   },
   {
-    icon: Lock,
+    icon: Headphones,
     accent: "bg-emerald-100 text-emerald-700",
-    title: "Zero Direct Guest Contact (Privacy Shield)",
+    title: "Dedicated StayLux Concierge Coordination",
     description:
-      "Your internal phone, email, and WhatsApp stay strictly private. StayLux Admin handles all guest support, receipts, confirmations, and refund communications.",
+      "Our 24/7 hospitality desk coordinates guest confirmations, payment receipts, and pre-arrival assistance so your front desk can focus on welcoming guests.",
   },
   {
     icon: CalendarClock,
     accent: "bg-blue-100 text-blue-700",
-    title: "Automatic + Manual Room Availability",
+    title: "Automatic & Manual Room Availability",
     description:
-      "Rooms automatically hold for 12 hours when booked, release on expiry or cancellation, and can be blocked manually anytime for walk-ins or maintenance.",
+      "Room inventory updates automatically as reservations are placed or adjusted, with effortless manual date controls for walk-ins and seasonal blocks.",
   },
   {
     icon: FileCheck2,
     accent: "bg-purple-100 text-purple-700",
-    title: "Tracked Net Payouts & SLA Protection",
+    title: "Transparent Net Payouts & Statements",
     description:
-      "See your exact Net Payout (Gross minus website commission), scheduled payout due date, printable settlement statements, and 1-click overdue escalation.",
+      "View your exact net payout after platform commission, scheduled settlement dates, and printable statements in one clear financial dashboard.",
   },
   {
     icon: Tag,
     accent: "bg-rose-100 text-rose-700",
-    title: "Hotel-Specific Offers & Seasonal Promos",
+    title: "Curated Hotel Offers & Promotions",
     description:
-      "Launch targeted promo codes exclusively for your own rooms and suites to boost off-peak occupancy alongside StayLux editorial campaigns.",
+      "Create tailored promo codes exclusively for your suites and rooms to highlight seasonal escapes alongside StayLux editorial collections.",
   },
   {
     icon: ShieldCheck,
     accent: "bg-neutral-100 text-neutral-800",
-    title: "Fair Cancellation & Clean Offboarding",
+    title: "Balanced Policies for Guests & Hotels",
     description:
-      "Guests may cancel for a refund only up to 7 days before arrival, with automatic email alerts to your desk and full listing control whenever you need a pause.",
+      "Clear pre-arrival cancellation windows, instant reservation updates, and flexible listing management designed around five-star hospitality standards.",
   },
 ];
 
 const ONBOARDING_STEPS = [
   {
     num: "01",
-    title: "Submit Business Inquiry",
-    desc: "Share your property details and official business contact below — no guest account required.",
+    title: "Connect With Our Team",
+    desc: "Reach out to our partnerships desk or receive an invitation from StayLux to join the curated collection.",
   },
   {
     num: "02",
-    title: "Admin Verification",
-    desc: "StayLux Admin reviews your property, verifies ownership, and approves your partnership.",
+    title: "Dedicated Partner Access",
+    desc: "Sign in through this page using your dedicated StayLux Hotel Partner account.",
   },
   {
     num: "03",
-    title: "Dedicated Partner Credentials",
-    desc: "Receive your official Partner invitation email to activate your separate Hotel Partner login.",
+    title: "Showcase Rooms & Rates",
+    desc: "Configure room categories, photography, live room counts, and your property settlement details.",
   },
   {
     num: "04",
-    title: "Manage Rooms & Receive Payouts",
-    desc: "Log in via this page to manage room inventory, payout bank details, and track net payouts.",
+    title: "Welcome Curated Guests",
+    desc: "Receive verified bookings coordinated by our concierge desk with transparent scheduled payouts.",
   },
 ];
 
@@ -125,15 +124,15 @@ const BecomePartnerPage = () => {
   });
 
   const role = user?.publicMetadata?.role;
-  const isPartner = role === "hotel_partner" || role === "hotel";
-  const isAdmin = role === "admin";
-  const isNormalGuest = isLoaded && isSignedIn && !isPartner && !isAdmin;
+  const isPartner = isLoaded && isSignedIn && (role === "hotel_partner" || role === "hotel");
+  const isAdmin = isLoaded && isSignedIn && role === "admin";
+  const isTraveler = isLoaded && isSignedIn && !isPartner && !isAdmin;
 
   const holdHours = policyData?.paymentHoldHours ?? 12;
   const cancelDays = policyData?.freeCancellationDays ?? 7;
 
-  const scrollToInquiry = () => {
-    const el = document.getElementById("partner-inquiry-section");
+  const scrollToAccess = () => {
+    const el = document.getElementById("partner-portal-section");
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -158,15 +157,12 @@ const BecomePartnerPage = () => {
       const res = await submitApplication(payload).unwrap();
       setSubmittedRecord(res?.application || payload);
       toast.success(
-        "Property partnership inquiry submitted! StayLux Admin will review and reach out via email."
+        "Property partnership inquiry submitted! Our team will review your details shortly."
       );
     } catch (err) {
-      const status = err?.status;
       const msg =
         err?.data?.message ||
-        (status === 403
-          ? "Guest accounts cannot register as Hotel Partners. Please sign out first."
-          : status === "FETCH_ERROR"
+        (err?.status === "FETCH_ERROR"
           ? "Could not reach the StayLux server. Please try again in a moment."
           : "Failed to submit partnership inquiry.");
       setSubmitError(msg);
@@ -185,7 +181,7 @@ const BecomePartnerPage = () => {
         />
         <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-neutral-950/90 to-amber-950/40" />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 md:px-8 py-16 md:py-24 space-y-10">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 md:px-8 py-16 md:py-24">
           <div className="grid lg:grid-cols-12 gap-10 items-center">
             <motion.div
               initial={{ opacity: 0, y: 18 }}
@@ -194,55 +190,82 @@ const BecomePartnerPage = () => {
               className="lg:col-span-7 space-y-5"
             >
               <span className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-amber-300 font-semibold px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-400/30">
-                <Building2 className="h-3.5 w-3.5" /> StayLux Hotel Partner
-                Network
+                <Building2 className="h-3.5 w-3.5" /> StayLux Hospitality
+                Collection
               </span>
               <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-bold leading-[1.06]">
-                Curated Guests.{" "}
-                <span className="text-amber-400">Guaranteed Payouts.</span>
+                Partner With{" "}
+                <span className="text-amber-400">StayLux</span>
               </h1>
               <p className="text-neutral-300 max-w-2xl text-base md:text-lg leading-relaxed">
-                Focus exclusively on delivering unforgettable stays and managing
-                your room inventory. StayLux Admin collects &amp; verifies guest
-                bank transfers, handles all guest communication, and remits your
-                tracked Net Payout directly to your hotel bank account.
+                Join a curated network of boutique retreats and five-star
+                properties. Manage your rooms and availability effortlessly while
+                StayLux&apos;s concierge team handles guest reservations,
+                bank-transfer confirmations, and scheduled net payouts.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 {isPartner ? (
-                  <Button
-                    asChild
-                    size="lg"
-                    className="bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold gap-2 rounded-xl"
-                  >
-                    <Link to="/partner">
-                      Open Hotel Partner Portal
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                ) : (
                   <>
-                    {!isNormalGuest && !isAdmin && (
-                      <Button
-                        type="button"
-                        size="lg"
-                        onClick={scrollToInquiry}
-                        className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold gap-2 rounded-xl"
-                      >
-                        Submit Property Inquiry
+                    <Button
+                      asChild
+                      size="lg"
+                      className="bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold gap-2 rounded-xl"
+                    >
+                      <Link to="/partner">
+                        Open Hotel Partner Portal
                         <ArrowRight className="h-4 w-4" />
-                      </Button>
-                    )}
+                      </Link>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="lg"
+                      variant="outline"
+                      onClick={scrollToAccess}
+                      className="border-amber-400/50 bg-white/5 hover:bg-white/15 text-white hover:text-white font-semibold gap-2 rounded-xl"
+                    >
+                      Submit Property Inquiry
+                    </Button>
+                  </>
+                ) : isTraveler ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={scrollToAccess}
+                      className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold gap-2 rounded-xl"
+                    >
+                      Partner Portal Access
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
                     <Button
                       asChild
                       size="lg"
                       variant="outline"
-                      className="border-amber-400/50 bg-white/5 hover:bg-white/15 text-white hover:text-white font-semibold gap-2 rounded-xl"
+                      className="border-white/25 bg-white/5 hover:bg-white/15 text-white hover:text-white font-semibold rounded-xl"
+                    >
+                      <Link to="/contact-us">Contact Partnerships Desk</Link>
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      asChild
+                      size="lg"
+                      className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold gap-2 rounded-xl"
                     >
                       <Link to="/partner/sign-in">
-                        <KeyRound className="h-4 w-4 text-amber-400" />
+                        <KeyRound className="h-4 w-4" />
                         Partner Portal Login
                       </Link>
+                    </Button>
+                    <Button
+                      asChild
+                      size="lg"
+                      variant="outline"
+                      className="border-white/25 bg-white/5 hover:bg-white/15 text-white hover:text-white font-semibold rounded-xl"
+                    >
+                      <Link to="/contact-us">Contact Partnerships Desk</Link>
                     </Button>
                   </>
                 )}
@@ -264,18 +287,18 @@ const BecomePartnerPage = () => {
                 },
                 {
                   metric: `${holdHours}h`,
-                  label: "Automatic Room Hold",
-                  sub: "Unpaid holds auto-release inventory",
+                  label: "Smart Room Holds",
+                  sub: "Automated inventory management",
                 },
                 {
-                  metric: "100%",
-                  label: "Privacy Isolation",
-                  sub: "No direct guest calls or WhatsApp",
+                  metric: "24/7",
+                  label: "Concierge Support",
+                  sub: "End-to-end reservation coordination",
                 },
                 {
                   metric: `${cancelDays}-Day`,
-                  label: "Cancellation Cutoff",
-                  sub: "Clear escrow-to-payout SLA",
+                  label: "Clear Policy Window",
+                  sub: "Predictable settlement schedule",
                 },
               ].map((stat) => (
                 <div
@@ -302,15 +325,14 @@ const BecomePartnerPage = () => {
       <section className="max-w-7xl mx-auto px-4 md:px-8 pt-14">
         <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
           <span className="text-xs uppercase tracking-[0.2em] text-amber-600 font-semibold">
-            Invitation &amp; Verification Model
+            Curated Hospitality Program
           </span>
           <h2 className="font-display text-3xl md:text-4xl font-bold text-neutral-950">
-            How Properties Join StayLux
+            How StayLux Partners Operate
           </h2>
           <p className="text-sm text-neutral-600">
-            To protect platform quality, Hotel Partner accounts are provisioned
-            exclusively by StayLux Admin after verifying each property — normal
-            guest accounts cannot self-register as partners.
+            Every property in our portfolio receives dedicated onboarding and
+            its own StayLux Hotel Partner portal.
           </p>
         </div>
 
@@ -343,7 +365,7 @@ const BecomePartnerPage = () => {
             Built for Boutique &amp; Five-Star Hotels
           </span>
           <h2 className="font-display text-3xl md:text-4xl font-bold text-neutral-950">
-            Everything Your Property Needs in One Extranet
+            Designed Around Effortless Hospitality
           </h2>
         </div>
 
@@ -374,13 +396,13 @@ const BecomePartnerPage = () => {
         </div>
       </section>
 
-      {/* Dedicated Partner Login + Role-Aware Inquiry Section */}
+      {/* Partner Portal Login + Signed-In Partner Inquiry Section */}
       <section
-        id="partner-inquiry-section"
+        id="partner-portal-section"
         className="max-w-7xl mx-auto px-4 md:px-8 pt-16"
       >
         <div className="grid lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Exclusive Partner Portal Login & Support */}
+          {/* Left Column: Partner Portal Login & Partnerships Contact */}
           <div className="lg:col-span-5 space-y-5">
             <Card className="rounded-3xl bg-neutral-950 text-white border border-amber-500/25 shadow-xl overflow-hidden">
               <CardContent className="p-7 space-y-4">
@@ -390,7 +412,7 @@ const BecomePartnerPage = () => {
                   </div>
                   <div>
                     <Badge className="bg-amber-500/20 text-amber-300 border-amber-400/30 text-[10px] uppercase tracking-wider">
-                      Existing Partners Only
+                      Hotel Extranet
                     </Badge>
                     <h2 className="font-display text-2xl font-bold mt-0.5">
                       Partner Portal Login
@@ -399,9 +421,9 @@ const BecomePartnerPage = () => {
                 </div>
 
                 <p className="text-sm text-neutral-300 leading-relaxed">
-                  Already approved by StayLux Admin? Access your dedicated Hotel
-                  Partner Control Center to manage rooms, block dates, and track
-                  scheduled net payouts.
+                  Have an approved StayLux Hotel Partner account? Sign in here
+                  to manage your rooms, availability, offers, payouts, and
+                  property inquiries.
                 </p>
 
                 {isPartner ? (
@@ -410,17 +432,18 @@ const BecomePartnerPage = () => {
                     className="w-full h-11 bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold gap-2 rounded-xl"
                   >
                     <Link to="/partner">
-                      Open Partner Portal <ArrowRight className="h-4 w-4" />
+                      Open Hotel Partner Portal{" "}
+                      <ArrowRight className="h-4 w-4" />
                     </Link>
                   </Button>
-                ) : isNormalGuest || isAdmin ? (
+                ) : isTraveler || isAdmin ? (
                   <Button
                     type="button"
                     onClick={() => signOut({ redirectUrl: "/partner/sign-in" })}
                     className="w-full h-11 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold gap-2 rounded-xl"
                   >
                     <LogOut className="h-4 w-4" />
-                    Sign Out &amp; Go to Partner Login
+                    Switch to Partner Login
                   </Button>
                 ) : (
                   <Button
@@ -433,11 +456,6 @@ const BecomePartnerPage = () => {
                     </Link>
                   </Button>
                 )}
-
-                <p className="text-[11px] text-neutral-400">
-                  For security, Partner Login is accessible exclusively from
-                  this page and is hidden from public guest menus.
-                </p>
               </CardContent>
             </Card>
 
@@ -445,35 +463,17 @@ const BecomePartnerPage = () => {
               <CardContent className="p-6 space-y-3">
                 <h3 className="font-bold text-sm text-neutral-950 flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-amber-600" />
-                  Partnership Verification Checklist
+                  Interested in Joining StayLux?
                 </h3>
-                <ul className="space-y-2 text-xs text-neutral-600">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>
-                      Registered boutique hotel, resort, villa, or hospitality
-                      group
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>
-                      Official business email &amp; internal reservations desk
-                      contact (kept strictly confidential)
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>
-                      Valid business bank account to receive scheduled net
-                      payouts after commission
-                    </span>
-                  </li>
-                </ul>
-                <div className="pt-3 border-t border-neutral-100 flex items-center gap-2 text-xs text-neutral-600">
+                <p className="text-xs text-neutral-600 leading-relaxed">
+                  New hotel partnerships are onboarded personally by our
+                  hospitality team to uphold the quality of the StayLux
+                  collection. Reach out to our partnerships desk to get started.
+                </p>
+                <div className="pt-2 border-t border-neutral-100 flex items-center gap-2 text-xs text-neutral-600">
                   <Mail className="h-4 w-4 text-amber-600 shrink-0" />
                   <span>
-                    Onboarding Desk:{" "}
+                    Partnerships Desk:{" "}
                     <a
                       href={`mailto:${contact.email}`}
                       className="font-semibold text-neutral-900 hover:underline"
@@ -486,346 +486,390 @@ const BecomePartnerPage = () => {
             </Card>
           </div>
 
-          {/* Right Column: Role-Gated Partnership Inquiry Form */}
+          {/* Right Column: Property Partnership Inquiry ONLY visible after Partner Sign-In */}
           <div className="lg:col-span-7">
             {isPartner ? (
-              <Card className="rounded-3xl border-emerald-200 bg-emerald-50/70">
-                <CardContent className="p-8 md:p-10 text-center space-y-4">
-                  <CheckCircle2 className="h-12 w-12 text-emerald-600 mx-auto" />
-                  <h2 className="font-display text-2xl md:text-3xl font-bold text-emerald-950">
-                    Your Hotel Partner Account Is Active
-                  </h2>
-                  <p className="text-sm text-emerald-900 max-w-md mx-auto">
-                    You are already signed in as an approved StayLux Hotel
-                    Partner. Manage your properties, room availability, and net
-                    payouts in your control center.
-                  </p>
-                  <Button
-                    asChild
-                    size="lg"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl"
-                  >
-                    <Link to="/partner">Open Hotel Partner Portal</Link>
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : isNormalGuest || isAdmin ? (
-              <Card className="rounded-3xl border-amber-200 bg-white shadow-sm">
+              submittedRecord ? (
+                <Card className="rounded-3xl border-emerald-200 bg-white shadow-sm">
+                  <CardContent className="p-8 md:p-10 space-y-5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <CheckCircle2 className="h-6 w-6" />
+                      </div>
+                      <div>
+                        <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                          Inquiry Submitted
+                        </Badge>
+                        <h2 className="font-display text-2xl font-bold text-neutral-950 mt-0.5">
+                          Property Partnership Inquiry Received
+                        </h2>
+                      </div>
+                    </div>
+                    <p className="text-sm text-neutral-600 leading-relaxed">
+                      Thank you for submitting{" "}
+                      <strong>{submittedRecord.businessName}</strong>. Our
+                      partnerships team will review your submission and follow
+                      up at <strong>{submittedRecord.contactEmail}</strong>.
+                    </p>
+                    <div className="rounded-2xl bg-neutral-50 border p-4 text-xs text-neutral-700 space-y-1">
+                      <p>
+                        <strong>Property / Group:</strong>{" "}
+                        {submittedRecord.businessName}
+                      </p>
+                      <p>
+                        <strong>Location:</strong> {submittedRecord.city}
+                        {submittedRecord.country
+                          ? `, ${submittedRecord.country}`
+                          : ""}
+                      </p>
+                      <p>
+                        <strong>Business Email:</strong>{" "}
+                        {submittedRecord.contactEmail}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                      <Button asChild className="bg-neutral-950 text-white">
+                        <Link to="/partner">Open Hotel Partner Portal</Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setSubmittedRecord(null);
+                          setFormState({
+                            applicantName: "",
+                            businessName: "",
+                            contactEmail: "",
+                            contactPhone: "",
+                            whatsappNumber: "",
+                            city: "",
+                            country: "",
+                            propertyCount: "1",
+                            notes: "",
+                          });
+                        }}
+                      >
+                        Submit Another Inquiry
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card className="rounded-3xl bg-white border-neutral-200 shadow-sm">
+                  <CardContent className="p-6 md:p-8 space-y-6">
+                    <div>
+                      <span className="text-xs uppercase tracking-[0.18em] text-amber-600 font-semibold">
+                        Partner Portal · Property Expansion
+                      </span>
+                      <h2 className="font-display text-2xl md:text-3xl font-bold text-neutral-950 mt-1">
+                        Property Partnership Inquiry
+                      </h2>
+                      <p className="text-xs text-neutral-600 mt-1">
+                        Submit details for an additional property or hospitality
+                        group for review by the StayLux team.
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                      {submitError && (
+                        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 font-medium">
+                          {submitError}
+                        </div>
+                      )}
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Contact Person Full Name *
+                          </label>
+                          <Input
+                            required
+                            value={formState.applicantName}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                applicantName: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. Nimal Perera"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Hotel / Property Group Name *
+                          </label>
+                          <Input
+                            required
+                            value={formState.businessName}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                businessName: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. Ocean Breeze Resort"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Official Hotel Business Email *
+                          </label>
+                          <Input
+                            required
+                            type="email"
+                            value={formState.contactEmail}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                contactEmail: e.target.value,
+                              }))
+                            }
+                            placeholder="reservations@hotel.com"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Concierge Coordination WhatsApp *
+                          </label>
+                          <Input
+                            required
+                            value={formState.whatsappNumber}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                whatsappNumber: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. +94771234567"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Business Phone *
+                          </label>
+                          <Input
+                            required
+                            value={formState.contactPhone}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                contactPhone: e.target.value,
+                              }))
+                            }
+                            placeholder="+94112345678"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            City *
+                          </label>
+                          <Input
+                            required
+                            value={formState.city}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                city: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. Galle"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Country
+                          </label>
+                          <Input
+                            value={formState.country}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                country: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. Sri Lanka"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Number of Properties
+                          </label>
+                          <Input
+                            type="number"
+                            min={1}
+                            max={200}
+                            value={formState.propertyCount}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                propertyCount: e.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="text-xs font-semibold text-neutral-700 mb-1 block">
+                            Property Overview &amp; Website (Optional)
+                          </label>
+                          <Textarea
+                            rows={2}
+                            value={formState.notes}
+                            onChange={(e) =>
+                              setFormState((p) => ({
+                                ...p,
+                                notes: e.target.value,
+                              }))
+                            }
+                            placeholder="Star rating, total room count, website URL, or key amenities..."
+                          />
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-neutral-500 leading-relaxed">
+                        By submitting this inquiry, you agree to StayLux&apos;s{" "}
+                        <Link
+                          to="/terms"
+                          className="underline font-medium text-neutral-900"
+                        >
+                          Terms &amp; Conditions
+                        </Link>{" "}
+                        and{" "}
+                        <Link
+                          to="/privacy-policy"
+                          className="underline font-medium text-neutral-900"
+                        >
+                          Privacy Policy
+                        </Link>
+                        .
+                      </p>
+
+                      <Button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="w-full h-11 bg-neutral-950 hover:bg-neutral-800 text-white font-semibold rounded-xl"
+                      >
+                        {isSubmitting
+                          ? "Submitting Inquiry..."
+                          : "Submit Property Partnership Inquiry"}
+                      </Button>
+                    </form>
+                  </CardContent>
+                </Card>
+              )
+            ) : isTraveler || isAdmin ? (
+              <Card className="rounded-3xl bg-white border-neutral-200 shadow-sm">
                 <CardContent className="p-8 md:p-10 space-y-5">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                      <ShieldAlert className="h-6 w-6" />
+                      <Building2 className="h-6 w-6" />
                     </div>
                     <div className="space-y-1.5">
-                      <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100">
-                        {isAdmin ? "Admin Session" : "Guest Account Restricted"}
+                      <Badge className="bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-50">
+                        {isAdmin ? "Admin Account" : "Traveler Account Active"}
                       </Badge>
                       <h2 className="font-display text-2xl font-bold text-neutral-950">
-                        Normal Guest Accounts Cannot Register as Hotel Partners
+                        Dedicated Login for Hotel Partners
                       </h2>
                       <p className="text-sm text-neutral-600 leading-relaxed">
-                        StayLux keeps guest booking accounts strictly separated
-                        from Hotel Partner accounts. Normal users cannot convert
-                        or register a guest profile as a hotel partner.
+                        You&apos;re currently signed in with your{" "}
+                        {isAdmin
+                          ? "StayLux Admin account"
+                          : "StayLux Traveler account"}
+                        . Property management tools and Property Partnership
+                        Inquiries are available inside a dedicated Hotel Partner
+                        session so your personal bookings and business tools
+                        stay cleanly separated.
                       </p>
                     </div>
-                  </div>
-
-                  <div className="rounded-2xl bg-neutral-50 border border-neutral-200 p-4 text-xs text-neutral-700 space-y-1.5">
-                    <p className="font-semibold text-neutral-900">
-                      Representing a hotel property?
-                    </p>
-                    <p>
-                      Sign out of your current account first to either submit an
-                      official Property Partnership Inquiry using your business
-                      email, or sign in with your StayLux-approved Partner
-                      account.
-                    </p>
                   </div>
 
                   <div className="flex flex-wrap gap-3 pt-1">
                     <Button
                       type="button"
-                      onClick={() => signOut({ redirectUrl: "/become-partner" })}
+                      onClick={() => signOut({ redirectUrl: "/partner/sign-in" })}
                       className="bg-neutral-950 hover:bg-neutral-800 text-white gap-2 rounded-xl"
                     >
                       <LogOut className="h-4 w-4" />
-                      Sign Out to Submit Business Inquiry
+                      Switch to Partner Sign In
                     </Button>
                     <Button asChild variant="outline" className="rounded-xl">
                       <Link to={isAdmin ? "/admin" : "/account"}>
-                        {isAdmin ? "Go to Admin Console" : "Return to My Account"}
+                        {isAdmin ? "Open Admin Console" : "Return to My Account"}
                       </Link>
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
-            ) : submittedRecord ? (
-              <Card className="rounded-3xl border-emerald-200 bg-white shadow-sm">
-                <CardContent className="p-8 md:p-10 space-y-5">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-                        Inquiry Received
-                      </Badge>
-                      <h2 className="font-display text-2xl font-bold text-neutral-950 mt-0.5">
-                        Partnership Inquiry Under Admin Review
-                      </h2>
-                    </div>
-                  </div>
-                  <p className="text-sm text-neutral-600 leading-relaxed">
-                    Thank you for submitting{" "}
-                    <strong>{submittedRecord.businessName}</strong>. StayLux
-                    Admin will verify your property details and email your
-                    official Partner invitation to{" "}
-                    <strong>{submittedRecord.contactEmail}</strong> once
-                    approved.
-                  </p>
-                  <div className="rounded-2xl bg-neutral-50 border p-4 text-xs text-neutral-700 space-y-1">
-                    <p>
-                      <strong>Property / Group:</strong>{" "}
-                      {submittedRecord.businessName}
-                    </p>
-                    <p>
-                      <strong>Location:</strong> {submittedRecord.city}
-                      {submittedRecord.country
-                        ? `, ${submittedRecord.country}`
-                        : ""}
-                    </p>
-                    <p>
-                      <strong>Business Email:</strong>{" "}
-                      {submittedRecord.contactEmail}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setSubmittedRecord(null);
-                      setFormState({
-                        applicantName: "",
-                        businessName: "",
-                        contactEmail: "",
-                        contactPhone: "",
-                        whatsappNumber: "",
-                        city: "",
-                        country: "",
-                        propertyCount: "1",
-                        notes: "",
-                      });
-                    }}
-                  >
-                    Submit Another Property Inquiry
-                  </Button>
                 </CardContent>
               </Card>
             ) : (
               <Card className="rounded-3xl bg-white border-neutral-200 shadow-sm">
-                <CardContent className="p-6 md:p-8 space-y-6">
-                  <div>
+                <CardContent className="p-8 md:p-10 space-y-6">
+                  <div className="space-y-2">
                     <span className="text-xs uppercase tracking-[0.18em] text-amber-600 font-semibold">
-                      For Hotel Owners &amp; General Managers
+                      Partner Onboarding &amp; Portal
                     </span>
-                    <h2 className="font-display text-2xl md:text-3xl font-bold text-neutral-950 mt-1">
-                      Property Partnership Inquiry
+                    <h2 className="font-display text-2xl md:text-3xl font-bold text-neutral-950">
+                      Sign In to Access Property Inquiries &amp; Tools
                     </h2>
-                    <p className="text-xs text-neutral-600 mt-1">
-                      Submit your hotel&apos;s official business details below.
-                      Once verified by StayLux Admin, you will receive a
-                      dedicated Partner Portal invitation.
+                    <p className="text-sm text-neutral-600 leading-relaxed">
+                      Sign in with your StayLux Hotel Partner credentials to
+                      open your property dashboard, update room availability,
+                      and submit new Property Partnership Inquiries.
                     </p>
                   </div>
 
-                  <form onSubmit={handleSubmit} className="space-y-4">
-                    {submitError && (
-                      <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 font-medium">
-                        {submitError}
-                      </div>
-                    )}
+                  <ul className="space-y-2.5 text-sm text-neutral-700">
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-1" />
+                      <span>
+                        Manage room categories, nightly rates, and live
+                        availability calendars
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-1" />
+                      <span>
+                        Track verified bookings, scheduled net payouts, and
+                        printable statements
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-1" />
+                      <span>
+                        Submit additional properties to expand your StayLux
+                        portfolio
+                      </span>
+                    </li>
+                  </ul>
 
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Contact Person Full Name *
-                        </label>
-                        <Input
-                          required
-                          value={formState.applicantName}
-                          onChange={(e) =>
-                            setFormState((p) => ({
-                              ...p,
-                              applicantName: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Nimal Perera"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Hotel / Property Group Name *
-                        </label>
-                        <Input
-                          required
-                          value={formState.businessName}
-                          onChange={(e) =>
-                            setFormState((p) => ({
-                              ...p,
-                              businessName: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Ocean Breeze Resort"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Official Hotel Business Email (Private) *
-                        </label>
-                        <Input
-                          required
-                          type="email"
-                          value={formState.contactEmail}
-                          onChange={(e) =>
-                            setFormState((p) => ({
-                              ...p,
-                              contactEmail: e.target.value,
-                            }))
-                          }
-                          placeholder="reservations@hotel.com"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Internal Admin WhatsApp (Never Shown to Guests) *
-                        </label>
-                        <Input
-                          required
-                          value={formState.whatsappNumber}
-                          onChange={(e) =>
-                            setFormState((p) => ({
-                              ...p,
-                              whatsappNumber: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. +94771234567"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid sm:grid-cols-3 gap-4">
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Internal Front Desk Phone *
-                        </label>
-                        <Input
-                          required
-                          value={formState.contactPhone}
-                          onChange={(e) =>
-                            setFormState((p) => ({
-                              ...p,
-                              contactPhone: e.target.value,
-                            }))
-                          }
-                          placeholder="+94112345678"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          City *
-                        </label>
-                        <Input
-                          required
-                          value={formState.city}
-                          onChange={(e) =>
-                            setFormState((p) => ({ ...p, city: e.target.value }))
-                          }
-                          placeholder="e.g. Galle"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Country
-                        </label>
-                        <Input
-                          value={formState.country}
-                          onChange={(e) =>
-                            setFormState((p) => ({
-                              ...p,
-                              country: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Sri Lanka"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid sm:grid-cols-3 gap-4">
-                      <div>
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Number of Properties
-                        </label>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={200}
-                          value={formState.propertyCount}
-                          onChange={(e) =>
-                            setFormState((p) => ({
-                              ...p,
-                              propertyCount: e.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="text-xs font-semibold text-neutral-700 mb-1 block">
-                          Property Overview &amp; Website (Optional)
-                        </label>
-                        <Textarea
-                          rows={2}
-                          value={formState.notes}
-                          onChange={(e) =>
-                            setFormState((p) => ({ ...p, notes: e.target.value }))
-                          }
-                          placeholder="Star rating, total room count, website URL, or key amenities..."
-                        />
-                      </div>
-                    </div>
-
-                    <p className="text-[11px] text-neutral-500 leading-relaxed">
-                      By submitting this inquiry, you agree to StayLux&apos;s{" "}
-                      <Link
-                        to="/terms"
-                        className="underline font-medium text-neutral-900"
-                      >
-                        Terms &amp; Conditions
-                      </Link>{" "}
-                      (including our {cancelDays}-day guest cancellation policy,
-                      net payout SLA, and offboarding rules) and{" "}
-                      <Link
-                        to="/privacy-policy"
-                        className="underline font-medium text-neutral-900"
-                      >
-                        Privacy Policy
-                      </Link>
-                      .
-                    </p>
-
+                  <div className="flex flex-wrap gap-3 pt-2">
                     <Button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="w-full h-11 bg-neutral-950 hover:bg-neutral-800 text-white font-semibold rounded-xl"
+                      asChild
+                      size="lg"
+                      className="bg-neutral-950 hover:bg-neutral-800 text-white font-semibold gap-2 rounded-xl"
                     >
-                      {isSubmitting
-                        ? "Submitting Inquiry..."
-                        : "Submit Property Partnership Inquiry"}
+                      <Link to="/partner/sign-in">
+                        <KeyRound className="h-4 w-4 text-amber-400" />
+                        Sign In to Partner Portal
+                      </Link>
                     </Button>
-                  </form>
+                    <Button
+                      asChild
+                      size="lg"
+                      variant="outline"
+                      className="rounded-xl"
+                    >
+                      <Link to="/contact-us">Contact Partnerships Team</Link>
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             )}

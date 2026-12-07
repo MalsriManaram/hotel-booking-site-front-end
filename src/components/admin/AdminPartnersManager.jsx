@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ShieldBan, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, ShieldBan, XCircle } from "lucide-react";
 import {
   useGetAdminPartnerApplicationsQuery,
   useReviewPartnerApplicationMutation,
@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export default function AdminPartnersManager() {
-  const { data, isLoading } = useGetAdminPartnerApplicationsQuery();
+  const { data, isLoading, isError, refetch } =
+    useGetAdminPartnerApplicationsQuery();
   const [reviewApp] = useReviewPartnerApplicationMutation();
   const [revokeAccess] = useRevokePartnerAccessMutation();
   const [filter, setFilter] = useState("ALL");
@@ -56,6 +57,17 @@ export default function AdminPartnersManager() {
 
   return (
     <div className="space-y-4">
+      {isError && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
+          <span className="flex items-center gap-2 font-medium">
+            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+            Could not load partner applications from the server.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           Approve hotel partner onboarding requests to unlock their dedicated{" "}
@@ -89,9 +101,9 @@ export default function AdminPartnersManager() {
           {filtered.map((app) => (
             <Card key={app._id} className="rounded-2xl shadow-sm">
               <CardContent className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
+                <div className="space-y-1 flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-base">
+                    <span className="font-bold text-base break-words">
                       {app.businessName}
                     </span>
                     <Badge
@@ -115,7 +127,7 @@ export default function AdminPartnersManager() {
                     Applicant: <strong>{app.applicantName}</strong> (
                     {app.applicantEmail})
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground break-words">
                     {app.city}
                     {app.country ? `, ${app.country}` : ""} • Email:{" "}
                     {app.contactEmail} • Phone: {app.contactPhone} • WhatsApp:{" "}
