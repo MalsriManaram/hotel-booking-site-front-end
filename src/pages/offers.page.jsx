@@ -4,6 +4,10 @@ import { motion } from "framer-motion";
 import { Award, Check, Copy, Gift, Sparkles, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { useGetOffersQuery, useGetSiteContentQuery } from "@/lib/api";
+import {
+  DEFAULT_CURATED_PACKAGES,
+  DEFAULT_LOYALTY_CONFIG,
+} from "@/lib/defaultSiteContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -45,10 +49,17 @@ const OffersPage = () => {
   const offers = data?.offers || [];
   const platformOffers = offers.filter((o) => o.scope !== "hotel");
   const hotelOffers = offers.filter((o) => o.scope === "hotel");
-  const curatedPackages = siteContent?.curatedPackages || [];
-  const loyaltyConfig = siteContent?.loyalty || {};
-  const loyaltyTiers = loyaltyConfig.tiers || [];
-  const pointsPerUsd = Number(loyaltyConfig.pointsPerUsd) || 10;
+  const curatedPackages =
+    siteContent?.curatedPackages?.length > 0
+      ? siteContent.curatedPackages
+      : DEFAULT_CURATED_PACKAGES;
+  const loyaltyConfig = siteContent?.loyalty || DEFAULT_LOYALTY_CONFIG;
+  const loyaltyTiers =
+    loyaltyConfig.tiers?.length > 0
+      ? loyaltyConfig.tiers
+      : DEFAULT_LOYALTY_CONFIG.tiers;
+  const pointsPerUsd =
+    Number(loyaltyConfig.pointsPerUsd) || DEFAULT_LOYALTY_CONFIG.pointsPerUsd;
 
   const handleCopy = async (code) => {
     try {

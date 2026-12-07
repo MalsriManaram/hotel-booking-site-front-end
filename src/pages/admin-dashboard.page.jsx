@@ -52,7 +52,14 @@ const AdminDashboardPage = () => {
           : ""
       }`,
     },
-    { id: "finance", label: "Commissions" },
+    {
+      id: "finance",
+      label: `Bank & Payouts${
+        stats?.overduePayoutCount
+          ? ` (${stats.overduePayoutCount} overdue)`
+          : ""
+      }`,
+    },
     { id: "offers", label: "Offers & Promos" },
     { id: "destinations", label: "Destinations" },
     { id: "faqs", label: "FAQs" },
@@ -68,8 +75,8 @@ const AdminDashboardPage = () => {
           StayLux Admin Control Center
         </h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Manage properties, partner approvals, commissions, page content, and
-          guest inquiries.
+          Verify bank transfers, confirm reservations, manage hotel net payouts
+          &amp; refunds, approve properties, and update site content.
         </p>
       </div>
 
@@ -103,7 +110,10 @@ const AdminDashboardPage = () => {
                   {stats?.totalBookings ?? bookings.length}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {stats?.whatsappPendingCount || 0} awaiting WhatsApp confirm
+                  {stats?.pendingBankVerifyCount ?? stats?.whatsappPendingCount ?? 0} awaiting bank verification
+                  {stats?.pendingRefundCount
+                    ? ` • ${stats.pendingRefundCount} refund due`
+                    : ""}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-amber-100 text-amber-700">

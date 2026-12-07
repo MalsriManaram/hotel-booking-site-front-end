@@ -3,7 +3,7 @@ import {
   Building2,
   CalendarCheck2,
   DollarSign,
-  Percent,
+  Landmark,
   Plus,
 } from "lucide-react";
 import {
@@ -19,6 +19,7 @@ import PartnerBookingsManager from "@/components/partner/PartnerBookingsManager"
 import PartnerFinanceManager from "@/components/partner/PartnerFinanceManager";
 import PartnerOffersManager from "@/components/partner/PartnerOffersManager";
 import PartnerReviewsManager from "@/components/partner/PartnerReviewsManager";
+import PartnerAccountSettings from "@/components/partner/PartnerAccountSettings";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,10 +41,11 @@ const PartnerDashboardPage = () => {
   const tabs = [
     { id: "properties", label: `My Properties (${myHotels.length})` },
     { id: "availability", label: "Room Availability" },
-    { id: "bookings", label: "Reservations" },
-    { id: "finance", label: "Earnings & Commission" },
+    { id: "bookings", label: "Reservations (Read-Only)" },
+    { id: "finance", label: "Net Payouts" },
     { id: "offers", label: "Hotel Offers" },
     { id: "reviews", label: "Guest Reviews" },
+    { id: "account", label: "Account & Offboarding" },
   ];
 
   return (
@@ -54,8 +56,9 @@ const PartnerDashboardPage = () => {
             Hotel Partner Control Center
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Manage your properties, room availability, direct WhatsApp
-            reservations, offers, and platform commission statements.
+            Manage your property details, room categories, manual &amp;
+            automatic room availability, and track net payouts after website
+            commission.
           </p>
         </div>
 
@@ -75,13 +78,13 @@ const PartnerDashboardPage = () => {
             <CardContent className="p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground uppercase font-semibold">
-                  Gross Booking Revenue
+                  Your Net Payout Earnings
                 </p>
-                <p className="text-2xl font-bold mt-1">
-                  {formatPrice(stats?.grossRevenue || 0)}
+                <p className="text-2xl font-bold mt-1 text-emerald-700">
+                  {formatPrice(stats?.netEarnings || 0)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Net: {formatPrice(stats?.netEarnings || 0)}
+                  Gross: {formatPrice(stats?.grossRevenue || 0)}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-emerald-100 text-emerald-700">
@@ -94,17 +97,23 @@ const PartnerDashboardPage = () => {
             <CardContent className="p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground uppercase font-semibold">
-                  Platform Commission Due
+                  Payable Net Payouts
                 </p>
                 <p className="text-2xl font-bold mt-1">
-                  {formatPrice(stats?.commissionDue || 0)}
+                  {formatPrice(stats?.payoutPayable || 0)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Paid: {formatPrice(stats?.commissionPaid || 0)}
+                  {stats?.payoutOverdue > 0 ? (
+                    <span className="text-red-600 font-semibold">
+                      Overdue: {formatPrice(stats.payoutOverdue)}
+                    </span>
+                  ) : (
+                    <>Paid: {formatPrice(stats?.payoutPaid || 0)}</>
+                  )}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-purple-100 text-purple-700">
-                <Percent className="h-6 w-6" />
+                <Landmark className="h-6 w-6" />
               </div>
             </CardContent>
           </Card>
@@ -119,7 +128,7 @@ const PartnerDashboardPage = () => {
                   {stats?.totalBookings ?? 0}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {stats?.pendingConfirmCount || 0} pending WhatsApp confirm
+                  {stats?.pendingConfirmCount || 0} pending Admin verification
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-amber-100 text-amber-700">
@@ -180,6 +189,7 @@ const PartnerDashboardPage = () => {
       {activeTab === "finance" && <PartnerFinanceManager />}
       {activeTab === "offers" && <PartnerOffersManager hotels={myHotels} />}
       {activeTab === "reviews" && <PartnerReviewsManager />}
+      {activeTab === "account" && <PartnerAccountSettings />}
 
       <Dialog open={creatingHotel} onOpenChange={setCreatingHotel}>
         <DialogContent className="max-w-4xl w-11/12 max-h-[90vh] overflow-y-auto">

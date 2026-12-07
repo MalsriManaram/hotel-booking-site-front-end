@@ -1,27 +1,36 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import {
   useGetBookingsbyUserIdQuery,
   useCancelBookingMutation,
+  useSubmitPaymentProofMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
+import { compressImageFile } from "@/lib/imageUtils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
-  AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogCancel,
-  AlertDialogAction,
-  AlertDialogFooter,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { useUser } from "@clerk/clerk-react";
 import { FaMapMarkerAlt, FaBed, FaWhatsapp } from "react-icons/fa";
 import { MdDateRange } from "react-icons/md";
-import { Printer, ShieldCheck, Clock, Star } from "lucide-react";
+import {
+  Building2,
+  Clock,
+  Mail,
+  Printer,
+  ShieldCheck,
+  Star,
+  Upload,
+} from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 
@@ -42,40 +51,135 @@ const MyBookings = () => {
     skip: !userId,
   });
   const [cancelBooking, { isLoading: isCanceling }] = useCancelBookingMutation();
+  const [submitProof, { isLoading: isUploadingProof }] =
+    useSubmitPaymentProofMutation();
 
   const bookings = data?.bookings || [];
+  const bankDetails = data?.bankDetails || {};
+  const freeCancelDays = Number(data?.freeCancellationDays ?? 7);
+  const adminWhatsappDigits = data?.adminWhatsappDigits || "";
+  const adminSupportEmail = data?.adminSupportEmail || "support@staylux.com";
 
-  const handleCancel = async (bookingId) => {
+  // Bank transfer proof modal state
+  const [proofBooking, setProofBooking] = useState(null);
+  const [proofRef, setProofRef] = useState("");
+  const [proofSlip, setProofSlip] = useState("");
+
+  // Cancellation + Refund bank details modal state
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [refundBank, setRefundBank] = useState({
+    bankName: "",
+    branchName: "",
+    accountName: "",
+    accountNumber: "",
+  });
+
+  const handleOpenProofModal = (booking) => {
+    setProofBooking(booking);
+    setProofRef(booking.paymentReference || "");
+    setProofSlip("");
+  };
+
+  const handleSlipFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
     try {
-      await cancelBooking({ bookingId, userId }).unwrap();
-      toast.success("Booking canceled successfully");
+      const compressed = await compressImageFile(file);
+      setProofSlip(compressed);
+      toast.success("Bank slip attached");
+    } catch {
+      toast.error("Could not process bank slip image");
+    }
+  };
+
+  const handleSubmitProof = async (e) => {
+    e.preventDefault();
+    if (!proofBooking) return;
+    try {
+      await submitProof({
+        id: proofBooking._id,
+        paymentReference: proofRef.trim(),
+        paymentProofImage: proofSlip,
+      }).unwrap();
+      toast.success(
+        "Bank transfer proof submitted! StayLux Admin will confirm shortly."
+      );
+      setProofBooking(null);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to submit payment proof");
+    }
+  };
+
+  const handleConfirmCancel = async (e) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    const isPaid =
+      cancelTarget.paymentStatus === "Paid" || cancelTarget.adminConfirmed;
+    if (
+      isPaid &&
+      (!refundBank.bankName.trim() ||
+        !refundBank.accountName.trim() ||
+        !refundBank.accountNumber.trim())
+    ) {
+      toast.error(
+        "Please enter your Bank Name, Account Holder Name, and Account Number for your refund."
+      );
+      return;
+    }
+
+    try {
+      const res = await cancelBooking({
+        bookingId: cancelTarget._id,
+        reason: cancelReason.trim(),
+        refundBankDetails: isPaid ? refundBank : undefined,
+      }).unwrap();
+      toast.success(res.message || "Booking canceled");
+      setCancelTarget(null);
+      setCancelReason("");
+      setRefundBank({
+        bankName: "",
+        branchName: "",
+        accountName: "",
+        accountNumber: "",
+      });
     } catch (err) {
       toast.error(err?.data?.message || "Failed to cancel booking");
     }
   };
 
   const handlePrintVoucher = (booking) => {
-    const win = window.open("", "_blank", "noopener,noreferrer,width=720,height=680");
+    const win = window.open(
+      "",
+      "_blank",
+      "noopener,noreferrer,width=720,height=680"
+    );
     if (!win) return;
     const refText = escapeHtml(booking.bookingRef || booking._id);
     const hotelName = escapeHtml(booking?.hotelId?.name || "StayLux Property");
     const hotelLoc = escapeHtml(booking?.hotelId?.location || "");
-    const guestName = escapeHtml(`${booking.firstName || ""} ${booking.lastName || ""}`.trim());
+    const guestName = escapeHtml(
+      `${booking.firstName || ""} ${booking.lastName || ""}`.trim()
+    );
     const guestEmail = escapeHtml(booking.email || "");
     const roomLabel = escapeHtml(
-      `${booking.roomsCount || 1} × ${(booking.roomName || booking.roomType || "").toUpperCase()}`
+      `${booking.roomsCount || 1} × ${(
+        booking.roomName ||
+        booking.roomType ||
+        ""
+      ).toUpperCase()}`
     );
     const adults = escapeHtml(booking.adults ?? 1);
     const children = escapeHtml(booking.children ?? 0);
     const checkIn = escapeHtml(new Date(booking.arrivalDate).toDateString());
     const checkOut = escapeHtml(new Date(booking.departureDate).toDateString());
-    const totalPay = escapeHtml(booking.payment ?? 0);
+    const totalPay = escapeHtml(booking.finalAmount ?? booking.payment ?? 0);
     const statusText = escapeHtml(
-      `${booking.status || ""} (${booking.paymentStatus || "Confirmed"})`
+      `${booking.status || ""} (${(booking.paymentStatus || "").replace(/_/g, " ")})`
     );
     const adminConfirmation = booking.adminConfirmed
-      ? "Confirmed by StayLux Admin (Loyalty Points Credited)"
-      : "Awaiting StayLux Admin Confirmation";
+      ? "Verified & Confirmed by StayLux Admin (Loyalty Points Credited)"
+      : "Pending StayLux Admin Bank Transfer Verification";
 
     win.document.write(`
       <!doctype html>
@@ -102,7 +206,7 @@ const MyBookings = () => {
             <div class="row"><strong>Guests:</strong> ${adults} Adults, ${children} Children</div>
             <div class="row"><strong>Check-In:</strong> ${checkIn}</div>
             <div class="row"><strong>Check-Out:</strong> ${checkOut}</div>
-            <div class="row"><strong>Total Amount:</strong> $${totalPay} USD</div>
+            <div class="row"><strong>Total Amount:</strong> $${totalPay} USD (Bank Transfer)</div>
             <div class="row"><strong>Status:</strong> ${statusText}</div>
             <div class="row"><strong>Admin Verification:</strong> ${escapeHtml(adminConfirmation)}</div>
           </div>
@@ -114,18 +218,22 @@ const MyBookings = () => {
   };
 
   const categorizedBookings = {
-    Ongoing: [],
+    Active: [],
     Completed: [],
     Canceled: [],
   };
 
   bookings.forEach((booking) => {
     if (
-      ["Ongoing", "Pending_Confirmation", "Confirmed", "Checked_In"].includes(
-        booking.status
-      )
+      [
+        "Pending_Payment",
+        "Pending_Confirmation",
+        "Confirmed",
+        "Checked_In",
+        "Ongoing",
+      ].includes(booking.status)
     ) {
-      categorizedBookings.Ongoing.push(booking);
+      categorizedBookings.Active.push(booking);
     } else if (booking.status === "Completed") {
       categorizedBookings.Completed.push(booking);
     } else {
@@ -144,21 +252,25 @@ const MyBookings = () => {
 
   return (
     <div className="space-y-8">
-      {["Ongoing", "Completed", "Canceled"].map((status) => (
-        <div key={status}>
+      {["Active", "Completed", "Canceled"].map((group) => (
+        <div key={group}>
           <h3 className="text-xl font-bold mb-3">
-            {status === "Ongoing" ? "Upcoming & Active" : status} Bookings (
-            {categorizedBookings[status].length})
+            {group === "Active"
+              ? "Upcoming & Pending Payment"
+              : group === "Canceled"
+              ? "Canceled & Expired"
+              : "Completed"}{" "}
+            Bookings ({categorizedBookings[group].length})
           </h3>
-          {categorizedBookings[status].length === 0 ? (
+          {categorizedBookings[group].length === 0 ? (
             <Card className="rounded-2xl px-6 py-8 bg-gray-50/70 border-dashed text-center">
               <p className="text-muted-foreground">
-                No {status.toLowerCase()} bookings yet.
+                No {group.toLowerCase()} bookings yet.
               </p>
             </Card>
           ) : (
             <div className="space-y-5">
-              {categorizedBookings[status].map((booking) => {
+              {categorizedBookings[group].map((booking) => {
                 const nights =
                   booking?.arrivalDate && booking?.departureDate
                     ? Math.max(
@@ -170,6 +282,28 @@ const MyBookings = () => {
                         )
                       )
                     : 1;
+
+                const isUnpaidPending =
+                  ["Pending_Payment", "Pending_Confirmation"].includes(
+                    booking.status
+                  ) && booking.paymentStatus !== "Paid";
+                const isPaidConfirmed =
+                  booking.paymentStatus === "Paid" || booking.adminConfirmed;
+                const daysUntilArrival =
+                  (new Date(booking.arrivalDate).getTime() - Date.now()) /
+                  86_400_000;
+                const canSelfCancelPaid =
+                  isPaidConfirmed &&
+                  ["Confirmed", "Ongoing"].includes(booking.status) &&
+                  daysUntilArrival >= freeCancelDays;
+
+                const adminSupportWaUrl =
+                  booking.whatsappOrderUrl ||
+                  (adminWhatsappDigits.length >= 7
+                    ? `https://wa.me/${adminWhatsappDigits}?text=${encodeURIComponent(
+                        `Hello StayLux Admin! Inquiry regarding booking ${booking.bookingRef}.`
+                      )}`
+                    : "");
 
                 return (
                   <Card
@@ -218,9 +352,24 @@ const MyBookings = () => {
                             {booking.adults} Adults, {booking.children} Children
                             ({nights} night{nights > 1 ? "s" : ""})
                           </p>
-                          {booking.specialRequests && (
-                            <p className="text-xs text-gray-500 pt-1 line-clamp-2">
-                              <strong>Note:</strong> {booking.specialRequests}
+                          {isUnpaidPending && booking.paymentExpiresAt && (
+                            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-flex items-center gap-1 mt-1">
+                              <Clock className="h-3.5 w-3.5 shrink-0" />
+                              {booking.paymentStatus === "Proof_Submitted"
+                                ? `Proof submitted (${booking.paymentReference || "Slip"}) — awaiting Admin verification`
+                                : `Bank transfer hold expires: ${new Date(
+                                    booking.paymentExpiresAt
+                                  ).toLocaleString()}`}
+                            </p>
+                          )}
+                          {booking.refundStatus === "Refund_Pending" && (
+                            <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 inline-block mt-1">
+                              Full bank refund ({formatPrice(booking.refundAmount)}) queued for Admin transfer (3–5 business days).
+                            </p>
+                          )}
+                          {booking.refundStatus === "Refunded" && (
+                            <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 inline-block mt-1">
+                              Refund completed ({formatPrice(booking.refundAmount)}) • Ref: {booking.refundReference}
                             </p>
                           )}
                         </div>
@@ -240,94 +389,106 @@ const MyBookings = () => {
                       <div className="pt-3 border-t flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xl font-bold">
-                            {formatPrice(booking.payment)}
+                            {formatPrice(booking.finalAmount ?? booking.payment)}
                           </span>
-                          {booking.promoCode && (
-                            <Badge variant="secondary" className="text-xs">
-                              Promo: {booking.promoCode}
-                            </Badge>
-                          )}
                           <Badge
                             className={
                               ["Ongoing", "Confirmed", "Checked_In"].includes(
                                 booking.status
                               )
                                 ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
-                                : booking.status === "Pending_Confirmation"
+                                : [
+                                    "Pending_Payment",
+                                    "Pending_Confirmation",
+                                  ].includes(booking.status)
                                 ? "bg-amber-100 text-amber-800 hover:bg-amber-100"
-                                : booking.status === "Canceled" ||
-                                  booking.status === "No_Show"
+                                : ["Canceled", "No_Show", "Expired"].includes(
+                                    booking.status
+                                  )
                                 ? "bg-red-100 text-red-800 hover:bg-red-100"
                                 : "bg-gray-100 text-gray-800 hover:bg-gray-100"
                             }
                           >
-                            {booking.status === "Ongoing"
-                              ? "Upcoming"
-                              : booking.status.replace(/_/g, " ")}
+                            {booking.status.replace(/_/g, " ")}
                           </Badge>
                           {booking.paymentStatus && (
                             <Badge variant="outline" className="text-xs">
                               {booking.paymentStatus.replace(/_/g, " ")}
                             </Badge>
                           )}
-                          {booking.status !== "Canceled" &&
-                            booking.status !== "No_Show" && (
-                              <Badge
-                                variant="outline"
-                                className={
-                                  booking.adminConfirmed
-                                    ? "text-xs border-emerald-300 bg-emerald-50 text-emerald-800 gap-1"
-                                    : "text-xs border-amber-300 bg-amber-50 text-amber-800 gap-1"
-                                }
-                              >
-                                {booking.adminConfirmed ? (
-                                  <>
-                                    <ShieldCheck className="h-3 w-3" />
-                                    Admin Confirmed · Points Credited
-                                  </>
-                                ) : (
-                                  <>
-                                    <Clock className="h-3 w-3" />
-                                    Awaiting Admin Confirmation
-                                  </>
-                                )}
-                              </Badge>
-                            )}
+                          {!["Canceled", "No_Show", "Expired"].includes(
+                            booking.status
+                          ) && (
+                            <Badge
+                              variant="outline"
+                              className={
+                                booking.adminConfirmed
+                                  ? "text-xs border-emerald-300 bg-emerald-50 text-emerald-800 gap-1"
+                                  : "text-xs border-amber-300 bg-amber-50 text-amber-800 gap-1"
+                              }
+                            >
+                              {booking.adminConfirmed ? (
+                                <>
+                                  <ShieldCheck className="h-3 w-3" />
+                                  Admin Confirmed · Points Credited
+                                </>
+                              ) : (
+                                <>
+                                  <Clock className="h-3 w-3" />
+                                  Awaiting Admin Confirmation
+                                </>
+                              )}
+                            </Badge>
+                          )}
                         </div>
 
                         <div className="flex items-center flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handlePrintVoucher(booking)}
-                            className="gap-1.5"
-                          >
-                            <Printer className="h-3.5 w-3.5" />
-                            Voucher
-                          </Button>
+                          {isUnpaidPending && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleOpenProofModal(booking)}
+                              className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-semibold gap-1.5"
+                            >
+                              <Building2 className="h-3.5 w-3.5" />
+                              Bank Details &amp; Proof
+                            </Button>
+                          )}
 
-                          {booking.whatsappOrderUrl &&
-                            booking.status !== "Canceled" &&
-                            booking.status !== "No_Show" && (
+                          {booking.adminConfirmed && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handlePrintVoucher(booking)}
+                              className="gap-1.5"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                              Voucher
+                            </Button>
+                          )}
+
+                          {adminSupportWaUrl &&
+                            !["Canceled", "Expired"].includes(booking.status) && (
                               <Button
                                 size="sm"
                                 asChild
-                                className="bg-green-600 hover:bg-green-700 text-white gap-1.5"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                               >
                                 <a
-                                  href={booking.whatsappOrderUrl}
+                                  href={adminSupportWaUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                 >
                                   <FaWhatsapp className="h-4 w-4" />
-                                  Chat with Hotel
+                                  StayLux Admin
                                 </a>
                               </Button>
                             )}
 
                           {booking?.hotelId?._id &&
-                            booking.status !== "Canceled" &&
-                            booking.status !== "No_Show" && (
+                            booking.adminConfirmed &&
+                            !["Canceled", "No_Show", "Expired"].includes(
+                              booking.status
+                            ) && (
                               <Button size="sm" variant="secondary" asChild>
                                 <Link
                                   to={`/hotels/${booking.hotelId._id}#reviews`}
@@ -339,43 +500,24 @@ const MyBookings = () => {
                               </Button>
                             )}
 
-                          {["Ongoing", "Pending_Confirmation", "Confirmed"].includes(
-                            booking.status
-                          ) && (
-                            <AlertDialog>
-                              <AlertDialogTrigger asChild>
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  disabled={isCanceling}
-                                >
-                                  Cancel
-                                </Button>
-                              </AlertDialogTrigger>
-                              <AlertDialogContent>
-                                <AlertDialogHeader>
-                                  <AlertDialogTitle>
-                                    Cancel reservation {booking.bookingRef || ""}?
-                                  </AlertDialogTitle>
-                                  <AlertDialogDescription>
-                                    Your reserved dates for{" "}
-                                    {booking?.hotelId?.name || "this property"}{" "}
-                                    will be released immediately.
-                                  </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                  <AlertDialogCancel>
-                                    Keep Booking
-                                  </AlertDialogCancel>
-                                  <AlertDialogAction
-                                    onClick={() => handleCancel(booking._id)}
-                                  >
-                                    Yes, Cancel Booking
-                                  </AlertDialogAction>
-                                </AlertDialogFooter>
-                              </AlertDialogContent>
-                            </AlertDialog>
+                          {(isUnpaidPending || canSelfCancelPaid) && (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={isCanceling}
+                              onClick={() => setCancelTarget(booking)}
+                            >
+                              {isPaidConfirmed ? "Cancel & Refund" : "Cancel"}
+                            </Button>
                           )}
+
+                          {isPaidConfirmed &&
+                            ["Confirmed", "Ongoing"].includes(booking.status) &&
+                            !canSelfCancelPaid && (
+                              <span className="text-[11px] text-neutral-500">
+                                Non-refundable (&lt;{freeCancelDays}d to arrival)
+                              </span>
+                            )}
                         </div>
                       </div>
                     </div>
@@ -386,6 +528,219 @@ const MyBookings = () => {
           )}
         </div>
       ))}
+
+      {/* Bank Transfer Details & Proof Upload Modal */}
+      <Dialog
+        open={Boolean(proofBooking)}
+        onOpenChange={(v) => !v && setProofBooking(null)}
+      >
+        <DialogContent className="max-w-lg rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              Bank Transfer Instructions — {proofBooking?.bookingRef}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Transfer{" "}
+              <strong>
+                {formatPrice(
+                  proofBooking?.finalAmount ?? proofBooking?.payment ?? 0
+                )}
+              </strong>{" "}
+              to StayLux below, then submit your transfer proof for Admin
+              verification.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs space-y-1">
+            {bankDetails.bankName && (
+              <p>
+                <strong>Bank:</strong> {bankDetails.bankName}{" "}
+                {bankDetails.branchName ? `(${bankDetails.branchName})` : ""}
+              </p>
+            )}
+            {bankDetails.accountName && (
+              <p>
+                <strong>Account Holder:</strong> {bankDetails.accountName}
+              </p>
+            )}
+            {bankDetails.accountNumber && (
+              <p>
+                <strong>Account Number:</strong>{" "}
+                <span className="font-mono font-bold">
+                  {bankDetails.accountNumber}
+                </span>
+              </p>
+            )}
+            {bankDetails.swiftCode && (
+              <p>
+                <strong>SWIFT:</strong>{" "}
+                <span className="font-mono">{bankDetails.swiftCode}</span>
+              </p>
+            )}
+            <p>
+              <strong>Mandatory Reference:</strong>{" "}
+              <span className="font-mono font-bold text-amber-900">
+                {proofBooking?.bookingRef}
+              </span>
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmitProof} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold block mb-1">
+                Bank Transfer Reference / Receipt #
+              </label>
+              <Input
+                value={proofRef}
+                onChange={(e) => setProofRef(e.target.value)}
+                placeholder="e.g. TXN-9845123"
+              />
+            </div>
+            <label className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border border-dashed border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+              <Upload className="h-4 w-4 text-amber-600" />
+              <span>
+                {proofSlip
+                  ? "Bank Slip Image Ready ✓"
+                  : "Upload Bank Transfer Slip Image (Optional)"}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleSlipFile}
+                className="hidden"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                type="submit"
+                disabled={isUploadingProof}
+                className="flex-1 bg-neutral-950 hover:bg-neutral-800 text-white"
+              >
+                {isUploadingProof ? "Submitting..." : "Submit Proof to Admin"}
+              </Button>
+              <Button asChild type="button" variant="outline" className="gap-1.5">
+                <a
+                  href={`mailto:${adminSupportEmail}?subject=${encodeURIComponent(
+                    `Payment Proof — ${proofBooking?.bookingRef || ""}`
+                  )}`}
+                >
+                  <Mail className="h-4 w-4" />
+                  Email Admin
+                </a>
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel & 7-Day Bank Refund Modal */}
+      <Dialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={(v) => !v && setCancelTarget(null)}
+      >
+        <DialogContent className="max-w-lg rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {cancelTarget?.paymentStatus === "Paid" ||
+              cancelTarget?.adminConfirmed
+                ? `Cancel & Request Full Refund (${cancelTarget?.bookingRef})`
+                : `Cancel Unpaid Hold (${cancelTarget?.bookingRef})`}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {cancelTarget?.paymentStatus === "Paid" ||
+              cancelTarget?.adminConfirmed
+                ? `Your booking qualifies for a 100% bank refund (canceled at least ${freeCancelDays} days before arrival). The hotel will be notified automatically and your rooms released.`
+                : "Your held rooms will be released immediately with no charges."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleConfirmCancel} className="space-y-3">
+            {(cancelTarget?.paymentStatus === "Paid" ||
+              cancelTarget?.adminConfirmed) && (
+              <div className="rounded-xl border bg-neutral-50 p-3.5 space-y-2.5">
+                <p className="text-xs font-bold text-neutral-800">
+                  Your Bank Account for Refund Transfer *
+                </p>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <Input
+                    required
+                    placeholder="Bank Name *"
+                    value={refundBank.bankName}
+                    onChange={(e) =>
+                      setRefundBank((p) => ({ ...p, bankName: e.target.value }))
+                    }
+                  />
+                  <Input
+                    placeholder="Branch Name"
+                    value={refundBank.branchName}
+                    onChange={(e) =>
+                      setRefundBank((p) => ({
+                        ...p,
+                        branchName: e.target.value,
+                      }))
+                    }
+                  />
+                  <Input
+                    required
+                    placeholder="Account Holder Name *"
+                    value={refundBank.accountName}
+                    onChange={(e) =>
+                      setRefundBank((p) => ({
+                        ...p,
+                        accountName: e.target.value,
+                      }))
+                    }
+                  />
+                  <Input
+                    required
+                    placeholder="Account Number *"
+                    value={refundBank.accountNumber}
+                    onChange={(e) =>
+                      setRefundBank((p) => ({
+                        ...p,
+                        accountNumber: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="text-xs font-semibold block mb-1">
+                Cancellation Reason (Optional)
+              </label>
+              <Input
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Change of travel dates, etc."
+              />
+            </div>
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCancelTarget(null)}
+              >
+                Keep Booking
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={isCanceling}
+              >
+                {isCanceling
+                  ? "Canceling..."
+                  : cancelTarget?.paymentStatus === "Paid" ||
+                    cancelTarget?.adminConfirmed
+                  ? "Confirm Cancel & Request Refund"
+                  : "Yes, Cancel Booking"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

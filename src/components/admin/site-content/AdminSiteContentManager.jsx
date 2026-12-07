@@ -6,6 +6,10 @@ import {
   useUpdateSiteContentMutation,
   useResetSiteContentMutation,
 } from "@/lib/api";
+import {
+  mergeAboutContent,
+  mergeContactContent,
+} from "@/lib/defaultSiteContent";
 import { compressImageFile } from "@/lib/imageUtils";
 import { FormCardSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
@@ -13,34 +17,32 @@ import AboutUsContentForm from "./AboutUsContentForm";
 import ContactUsContentForm from "./ContactUsContentForm";
 
 export default function AdminSiteContentManager() {
-  const { data, isLoading } = useGetSiteContentQuery();
+  const { data, isLoading, isError, refetch } = useGetSiteContentQuery();
   const [updateSiteContent, { isLoading: isSaving }] =
     useUpdateSiteContentMutation();
   const [resetSiteContent, { isLoading: isResetting }] =
     useResetSiteContentMutation();
 
   const [section, setSection] = useState("about");
-  const [about, setAbout] = useState(null);
-  const [contact, setContact] = useState(null);
+  const [about, setAbout] = useState(() => mergeAboutContent());
+  const [contact, setContact] = useState(() => mergeContactContent());
 
   useEffect(() => {
     if (!data) return;
-    if (data.about) {
-      setAbout({
-        ...data.about,
-        values: (data.about.values || []).map((v) => ({ ...v })),
-        highlights: (data.about.highlights || []).map((h) => ({ ...h })),
-      });
-    }
-    if (data.contact) {
-      setContact({
-        ...data.contact,
-        socials: { ...(data.contact.socials || {}) },
-      });
-    }
+    const mergedAbout = mergeAboutContent(data.about);
+    const mergedContact = mergeContactContent(data.contact);
+    setAbout({
+      ...mergedAbout,
+      values: mergedAbout.values.map((v) => ({ ...v })),
+      highlights: mergedAbout.highlights.map((h) => ({ ...h })),
+    });
+    setContact({
+      ...mergedContact,
+      socials: { ...mergedContact.socials },
+    });
   }, [data]);
 
-  if (isLoading || !about || !contact) {
+  if (isLoading) {
     return <FormCardSkeleton fields={6} />;
   }
 
@@ -93,6 +95,17 @@ export default function AdminSiteContentManager() {
 
   return (
     <div className="space-y-5">
+      {isError && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Could not load saved content from the server — showing default
+            StayLux content. Click Save to publish or retry loading.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => refetch()}>
+            Retry Load
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
           <Button

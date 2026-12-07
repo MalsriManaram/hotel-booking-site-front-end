@@ -4,7 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { CalendarIcon, MessageCircle } from "lucide-react";
+import { CalendarIcon, Building2 } from "lucide-react";
+import { Link } from "react-router";
 import {
   useCreateBookingMutation,
   useGetHotelAvailabilityQuery,
@@ -77,17 +78,14 @@ const bookingSchema = z
     adults: z.coerce.number().min(1, "At least 1 adult is required"),
     children: z.coerce.number().min(0, "Children count is required"),
     paymentMethod: z
-      .enum(["whatsapp", "pay_at_hotel", "payhere_sandbox"])
-      .default("whatsapp"),
+      .enum(["bank_transfer"])
+      .default("bank_transfer"),
     specialRequests: z.string().optional(),
   })
   .refine((data) => data.departureDate > data.arrivalDate, {
     message: "Departure must be after arrival",
     path: ["departureDate"],
   });
-
-const PAYHERE_SANDBOX_MERCHANT_ID =
-  import.meta.env.VITE_PAYHERE_MERCHANT_ID || "";
 
 const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "" }) => {
   const { isSignedIn, user } = useUser();
@@ -117,7 +115,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
       roomsCount: 1,
       adults: 2,
       children: 0,
-      paymentMethod: "whatsapp",
+      paymentMethod: "bank_transfer",
       specialRequests: "",
     },
   });
@@ -250,6 +248,7 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
       const result = await createBooking({
         hotelId,
         ...values,
+        paymentMethod: "bank_transfer",
         roomKey: selectedRoomKey,
         roomType: selectedRoomObj?.type || selectedRoomKey,
         roomsCount: Number(values.roomsCount) || 1,
@@ -261,18 +260,22 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
 
       setConfirmedOrder({
         booking: result.booking,
-        whatsappOrderUrl: result.whatsappOrderUrl,
+        bankDetails: result.bankDetails,
+        paymentHoldHours: result.paymentHoldHours,
+        freeCancellationDays: result.freeCancellationDays,
+        adminWhatsappUrl: result.adminWhatsappUrl,
+        adminSupportEmail: result.adminSupportEmail,
         totalPrice,
         nights,
         roomsCount: Number(values.roomsCount) || 1,
         roomName: selectedRoomObj?.name,
       });
 
-      toast.success(`Reservation ${result.booking?.bookingRef || ""} created!`);
-
-      if (values.paymentMethod === "whatsapp" && result.whatsappOrderUrl) {
-        window.open(result.whatsappOrderUrl, "_blank", "noopener,noreferrer");
-      }
+      toast.success(
+        `Room held (${result.booking?.bookingRef || ""})! Complete bank transfer within ${
+          result.paymentHoldHours || 12
+        }h.`
+      );
     } catch (err) {
       toast.error(err?.data?.message || "Booking failed. Please check your dates.");
     }
@@ -323,11 +326,12 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
             <div className="md:col-span-3">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">
-                  Book Your Stay — {hotel?.name}
+                  Reserve Your Stay — {hotel?.name}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
-                  Reserve instantly and connect directly with {hotel?.name}&apos;s
-                  WhatsApp reservations desk or choose Pay on Arrival.
+                  Bank Transfer checkout managed by StayLux Admin. Bank details
+                  appear immediately after reserving, and rooms are held for 12
+                  hours while you complete the transfer.
                 </DialogDescription>
               </DialogHeader>
 
@@ -645,37 +649,17 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                       </div>
                     </div>
 
-                    <FormField
-                      name="paymentMethod"
-                      control={form.control}
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Checkout Option</FormLabel>
-                          <Select
-                            value={field.value}
-                            onValueChange={field.onChange}
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="whatsapp">
-                                Hotel Direct WhatsApp (Instant)
-                              </SelectItem>
-                              <SelectItem value="pay_at_hotel">
-                                Pay at Property on Arrival
-                              </SelectItem>
-                              {PAYHERE_SANDBOX_MERCHANT_ID && (
-                                <SelectItem value="payhere_sandbox">
-                                  PayHere Sandbox Card Checkout
-                                </SelectItem>
-                              )}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-1">
+                      <p className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                        <Building2 className="h-3.5 w-3.5 text-amber-700" />
+                        Payment Method: Bank Transfer Only
+                      </p>
+                      <p className="text-[11px] text-amber-900 leading-relaxed">
+                        StayLux bank details display next. Confirm via WhatsApp,
+                        Email, or slip upload. Free refund up to 7 days before
+                        arrival.
+                      </p>
+                    </div>
                   </div>
 
                   <FormField
@@ -695,6 +679,26 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                       </FormItem>
                     )}
                   />
+
+                  <p className="text-[11px] text-muted-foreground">
+                    By reserving, you agree to StayLux&apos;s{" "}
+                    <Link
+                      to="/terms"
+                      target="_blank"
+                      className="underline font-medium text-neutral-800"
+                    >
+                      Terms &amp; 7-Day Cancellation Policy
+                    </Link>{" "}
+                    and{" "}
+                    <Link
+                      to="/privacy-policy"
+                      target="_blank"
+                      className="underline font-medium text-neutral-800"
+                    >
+                      Privacy Policy
+                    </Link>
+                    .
+                  </p>
 
                   {/* Price Summary & Submit */}
                   <DialogFooter className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t">
@@ -732,14 +736,12 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                           roomTypes.length === 0 ||
                           availableRoomsForSelection === 0
                         }
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
+                        className="bg-neutral-950 hover:bg-neutral-800 text-white gap-2"
                       >
-                        <MessageCircle className="h-4 w-4" />
+                        <Building2 className="h-4 w-4 text-amber-400" />
                         {isLoading
-                          ? "Reserving..."
-                          : form.watch("paymentMethod") === "whatsapp"
-                          ? "Reserve & Chat with Hotel"
-                          : "Confirm Reservation"}
+                          ? "Holding Room..."
+                          : "Reserve & View Bank Details"}
                       </Button>
                     </div>
                   </DialogFooter>

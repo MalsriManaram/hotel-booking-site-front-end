@@ -14,6 +14,20 @@ export const partnersApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["PartnerApplications", "AdminStats"],
     }),
+    deleteMyPartnerProfile: builder.mutation({
+      query: ({ mode }) => ({
+        url: "partners/me",
+        method: "DELETE",
+        body: { mode },
+      }),
+      invalidatesTags: ["PartnerApplications", "PartnerHotels", "Hotels", "AdminStats"],
+    }),
+    deleteMyGuestAccount: builder.mutation({
+      query: () => ({
+        url: "account/me",
+        method: "DELETE",
+      }),
+    }),
     getAdminPartnerApplications: builder.query({
       query: () => "partners/admin",
       providesTags: ["PartnerApplications"],
@@ -40,6 +54,8 @@ export const partnersApi = baseApi.injectEndpoints({
 export const {
   useGetMyPartnerStatusQuery,
   useSubmitPartnerApplicationMutation,
+  useDeleteMyPartnerProfileMutation,
+  useDeleteMyGuestAccountMutation,
   useGetAdminPartnerApplicationsQuery,
   useReviewPartnerApplicationMutation,
   useRevokePartnerAccessMutation,

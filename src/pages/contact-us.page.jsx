@@ -19,6 +19,7 @@ import {
 } from "react-icons/fa";
 import { toast } from "sonner";
 import { useCreateContactMutation, useGetSiteContentQuery } from "@/lib/api";
+import { mergeContactContent } from "@/lib/defaultSiteContent";
 import InteractiveMap from "@/components/common/InteractiveMap";
 import { ContactUsSkeleton } from "@/components/common/skeletons";
 
@@ -48,10 +49,7 @@ const ContactUs = () => {
     return <ContactUsSkeleton />;
   }
 
-  const contact = {
-    ...(siteContent?.contact || {}),
-    socials: siteContent?.contact?.socials || {},
-  };
+  const contact = mergeContactContent(siteContent?.contact);
 
   const whatsappDigits = (contact.whatsappNumber || "").replace(/[^0-9]/g, "");
   const telHref = contact.phone

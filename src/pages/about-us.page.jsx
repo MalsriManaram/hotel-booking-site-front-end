@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { FaHotel, FaUsers, FaGlobe, FaStar } from "react-icons/fa";
 import { useGetSiteContentQuery } from "@/lib/api";
+import { mergeAboutContent } from "@/lib/defaultSiteContent";
 import { AboutUsSkeleton } from "@/components/common/skeletons";
 import ProfileCoverImage from "/assets/hero/hero.jpg";
 import AboutUsTeam from "/assets/hero/Team.jpg";
@@ -29,13 +30,7 @@ const AboutUs = () => {
   if (isLoading) {
     return <AboutUsSkeleton />;
   }
-  const about = {
-    ...(data?.about || {}),
-    values: Array.isArray(data?.about?.values) ? data.about.values : [],
-    highlights: Array.isArray(data?.about?.highlights)
-      ? data.about.highlights
-      : [],
-  };
+  const about = mergeAboutContent(data?.about);
 
   const headlineParts = (about.headline || "About StayLux").split(" ");
   const lastWord = headlineParts.length > 1 ? headlineParts.pop() : "";

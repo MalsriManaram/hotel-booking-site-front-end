@@ -18,21 +18,6 @@ export const bookingsApi = baseApi.injectEndpoints({
       query: () => "bookings/partner",
       providesTags: ["PartnerBookings"],
     }),
-    updateBookingStatusPartner: builder.mutation({
-      query: ({ id, ...body }) => ({
-        url: `bookings/partner/${id}/status`,
-        method: "PATCH",
-        body,
-      }),
-      invalidatesTags: [
-        "PartnerBookings",
-        "PartnerStats",
-        "PartnerFinance",
-        "Bookings",
-        "Availability",
-        "AdminStats",
-      ],
-    }),
     validatePromo: builder.mutation({
       query: (body) => ({
         url: "bookings/promo/validate",
@@ -49,8 +34,17 @@ export const bookingsApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, arg) => [
         "Bookings",
         "AdminStats",
+        "PartnerBookings",
         { type: "Availability", id: arg.hotelId },
       ],
+    }),
+    submitPaymentProof: builder.mutation({
+      query: ({ id, paymentReference, paymentProofImage }) => ({
+        url: `bookings/${id}/payment-proof`,
+        method: "POST",
+        body: { paymentReference, paymentProofImage },
+      }),
+      invalidatesTags: ["Bookings", "AdminStats"],
     }),
     cancelBooking: builder.mutation({
       query: (booking) => ({
@@ -58,7 +52,14 @@ export const bookingsApi = baseApi.injectEndpoints({
         method: "POST",
         body: booking,
       }),
-      invalidatesTags: ["Bookings", "Availability", "AdminStats"],
+      invalidatesTags: [
+        "Bookings",
+        "Availability",
+        "AdminStats",
+        "AdminFinance",
+        "PartnerBookings",
+        "PartnerFinance",
+      ],
     }),
     updateBookingStatusAdmin: builder.mutation({
       query: ({ id, ...body }) => ({
@@ -66,7 +67,22 @@ export const bookingsApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["Bookings", "Availability", "AdminStats"],
+      invalidatesTags: [
+        "Bookings",
+        "Availability",
+        "AdminStats",
+        "AdminFinance",
+        "PartnerBookings",
+        "PartnerFinance",
+      ],
+    }),
+    markBookingRefundedAdmin: builder.mutation({
+      query: ({ id, refundReference }) => ({
+        url: `bookings/${id}/refund`,
+        method: "PATCH",
+        body: { refundReference },
+      }),
+      invalidatesTags: ["Bookings", "AdminStats", "AdminFinance"],
     }),
   }),
 });
@@ -76,9 +92,10 @@ export const {
   useGetBookingsbyHotelIdQuery,
   useGetAllBookingsQuery,
   useGetPartnerBookingsQuery,
-  useUpdateBookingStatusPartnerMutation,
   useValidatePromoMutation,
   useCreateBookingMutation,
+  useSubmitPaymentProofMutation,
   useCancelBookingMutation,
   useUpdateBookingStatusAdminMutation,
+  useMarkBookingRefundedAdminMutation,
 } = bookingsApi;

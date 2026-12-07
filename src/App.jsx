@@ -31,6 +31,8 @@ const BecomePartnerPage = lazy(() => import("./pages/become-partner.page"));
 const AccountPage = lazy(() => import("./pages/account-page"));
 const ContactUs = lazy(() => import("./pages/contact-us.page"));
 const AboutUs = lazy(() => import("./pages/about-us.page"));
+const PrivacyPolicyPage = lazy(() => import("./pages/privacy-policy.page"));
+const TermsPage = lazy(() => import("./pages/terms.page"));
 const NotFoundPage = lazy(() => import("./pages/not-found.page"));
 
 const SignInPage = lazy(() => import("./pages/auth/sign-in.page"));
@@ -88,8 +90,10 @@ const App = () => {
                       <Route path="/become-partner" element={<BecomePartnerPage />} />
                     </Route>
 
-                    {/* Hotel detail stays reachable so admins & partners can preview listings */}
+                    {/* Hotel detail & legal pages stay reachable to guests, partners & admins */}
                     <Route path="/hotels/:id" element={<HotelPage />} />
+                    <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+                    <Route path="/terms" element={<TermsPage />} />
 
                     <Route element={<ProtectedLayout />}>
                       <Route path="/account" element={<AccountPage />} />

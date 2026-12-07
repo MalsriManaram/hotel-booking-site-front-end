@@ -9,12 +9,13 @@ import {
 import { Link } from "react-router";
 import { useUser } from "@clerk/clerk-react";
 import { useGetSiteContentQuery } from "@/lib/api";
+import { mergeContactContent } from "@/lib/defaultSiteContent";
 import logo from "/assets/hero/logo.png";
 
 const Footer = () => {
   const { user } = useUser();
   const { data: siteContent } = useGetSiteContentQuery();
-  const contact = siteContent?.contact || {};
+  const contact = mergeContactContent(siteContent?.contact);
 
   const role = user?.publicMetadata?.role;
   const isAdmin = role === "admin";
@@ -51,6 +52,15 @@ const Footer = () => {
             <Link to="/partner" className="hover:text-white transition-colors">
               Partner Portal
             </Link>
+            <Link to="/terms" className="hover:text-white transition-colors">
+              Terms
+            </Link>
+            <Link
+              to="/privacy-policy"
+              className="hover:text-white transition-colors"
+            >
+              Privacy
+            </Link>
           </div>
         </div>
       </footer>
@@ -74,7 +84,7 @@ const Footer = () => {
             </div>
             <p className="text-sm text-neutral-400 leading-relaxed">
               Curated luxury hotels and suites worldwide. Discover by atmosphere
-              and confirm effortlessly directly with each property.
+              and book securely via StayLux verified bank transfers.
             </p>
           </div>
 
@@ -224,9 +234,22 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="border-t border-neutral-800 mt-10 pt-6 text-center text-neutral-500 text-xs">
-          &copy; {new Date().getFullYear()} StayLux Hospitality. All rights
-          reserved.
+        <div className="border-t border-neutral-800 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-neutral-500 text-xs">
+          <span>
+            &copy; {new Date().getFullYear()} StayLux Hospitality. All rights
+            reserved.
+          </span>
+          <div className="flex items-center gap-4">
+            <Link
+              to="/privacy-policy"
+              className="hover:text-white transition-colors"
+            >
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="hover:text-white transition-colors">
+              Terms &amp; Conditions
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

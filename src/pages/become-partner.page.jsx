@@ -6,8 +6,8 @@ import {
   Building2,
   CheckCircle2,
   Clock,
-  MessageCircle,
-  Percent,
+  Landmark,
+  ShieldCheck,
   Sparkles,
   Tag,
   XCircle,
@@ -121,10 +121,10 @@ const BecomePartnerPage = () => {
             List Your Property on StayLux
           </h1>
           <p className="text-neutral-300 max-w-2xl text-sm md:text-base leading-relaxed">
-            Get your own Hotel Partner Control Center to create and manage
-            properties, control real-time room availability, receive guest
-            bookings directly on your hotel&apos;s WhatsApp, and launch
-            exclusive hotel offers.
+            Get your own Hotel Partner Control Center to manage property
+            details, room categories, and automatic + manual room availability
+            while StayLux Admin handles guest bank transfers, verifications, and
+            scheduled net payouts straight to your hotel bank account.
           </p>
         </div>
       </section>
@@ -137,14 +137,15 @@ const BecomePartnerPage = () => {
               <h2 className="font-bold text-lg">How StayLux Works for Hotels</h2>
               <div className="space-y-3 text-sm text-neutral-700">
                 <div className="flex gap-3">
-                  <MessageCircle className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-semibold text-neutral-900">
-                      Direct Hotel WhatsApp Bookings
+                      Admin-Mediated Bank Transfers &amp; Privacy
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Guests are routed straight to your hotel&apos;s own
-                      WhatsApp desk upon booking.
+                      StayLux collects &amp; verifies guest bank transfers and
+                      handles guest support—your internal contact details are
+                      never exposed publicly.
                     </p>
                   </div>
                 </div>
@@ -155,8 +156,9 @@ const BecomePartnerPage = () => {
                       Automatic + Manual Room Inventory
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Rooms deduct automatically when booked, restore on
-                      cancellation, and can be blocked manually for walk-ins.
+                      Rooms hold automatically for 12 hours on booking, release
+                      on expiry or cancellation, and can be blocked manually for
+                      walk-ins.
                     </p>
                   </div>
                 </div>
@@ -164,7 +166,7 @@ const BecomePartnerPage = () => {
                   <Tag className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-semibold text-neutral-900">
-                      Hotel-Specific Offers & Promos
+                      Hotel-Specific Offers &amp; Promos
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Run your own seasonal promo codes on top of StayLux
@@ -173,14 +175,15 @@ const BecomePartnerPage = () => {
                   </div>
                 </div>
                 <div className="flex gap-3">
-                  <Percent className="h-5 w-5 text-purple-600 shrink-0 mt-0.5" />
+                  <Landmark className="h-5 w-5 text-purple-600 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-semibold text-neutral-900">
-                      Transparent Pay-Per-Confirmed-Stay Commission
+                      Tracked Net Payouts with SLA Protection
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Zero listing fees. Only pay StayLux&apos;s platform
-                      commission on confirmed & completed bookings.
+                      Zero listing fees. See your exact Net Payout (after
+                      commission), due dates, 1-click overdue reminders, and
+                      printable settlement statements.
                     </p>
                   </div>
                 </div>
@@ -361,7 +364,7 @@ const BecomePartnerPage = () => {
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
                       <label className="text-xs font-semibold">
-                        Hotel Reservations Email *
+                        Internal Hotel Admin Email (Alerts Only) *
                       </label>
                       <Input
                         required
@@ -378,7 +381,7 @@ const BecomePartnerPage = () => {
                     </div>
                     <div>
                       <label className="text-xs font-semibold">
-                        Hotel WhatsApp Number (with country code) *
+                        Internal WhatsApp (StayLux Admin Only) *
                       </label>
                       <Input
                         required
@@ -469,6 +472,26 @@ const BecomePartnerPage = () => {
                       />
                     </div>
                   </div>
+
+                  <p className="text-[11px] text-muted-foreground">
+                    By applying, you agree to StayLux&apos;s{" "}
+                    <Link
+                      to="/terms"
+                      className="underline font-medium text-neutral-900"
+                    >
+                      Terms &amp; Conditions
+                    </Link>{" "}
+                    (including our 7-day guest cancellation policy, net payout
+                    SLA, and offboarding rules) and{" "}
+                    <Link
+                      to="/privacy-policy"
+                      className="underline font-medium text-neutral-900"
+                    >
+                      Privacy Policy
+                    </Link>
+                    . Your contact numbers are used strictly for StayLux Admin
+                    coordination and never shown to guests.
+                  </p>
 
                   <Button
                     type="submit"

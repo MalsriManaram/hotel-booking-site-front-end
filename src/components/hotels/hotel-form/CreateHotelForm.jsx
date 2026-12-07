@@ -69,6 +69,11 @@ const formSchema = z.object({
     .optional()
     .default(""),
   contactPhone: z.string().optional().default(""),
+  payoutBankName: z.string().optional().default(""),
+  payoutBranchName: z.string().optional().default(""),
+  payoutAccountName: z.string().optional().default(""),
+  payoutAccountNumber: z.string().optional().default(""),
+  payoutSwiftCode: z.string().optional().default(""),
   checkIn: z.string().default("14:00"),
   checkOut: z.string().default("11:00"),
   freeCancellationHours: z.coerce.number().min(0).default(48),
@@ -153,6 +158,11 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       whatsappNumber: initialData?.whatsappNumber || "",
       contactEmail: initialData?.contactEmail || "",
       contactPhone: initialData?.contactPhone || "",
+      payoutBankName: initialData?.payoutBankDetails?.bankName || "",
+      payoutBranchName: initialData?.payoutBankDetails?.branchName || "",
+      payoutAccountName: initialData?.payoutBankDetails?.accountName || "",
+      payoutAccountNumber: initialData?.payoutBankDetails?.accountNumber || "",
+      payoutSwiftCode: initialData?.payoutBankDetails?.swiftCode || "",
       checkIn: initialData?.policies?.checkIn || "14:00",
       checkOut: initialData?.policies?.checkOut || "11:00",
       freeCancellationHours: initialData?.policies?.freeCancellationHours ?? 48,
@@ -364,12 +374,6 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     }
 
     const cleanWhatsapp = (values.whatsappNumber || "").replace(/[^0-9+]/g, "");
-    if (isPartnerMode && cleanWhatsapp.replace(/[^0-9]/g, "").length < 7) {
-      toast.error(
-        "Please enter a valid Hotel WhatsApp number (including country code) so guest bookings reach your desk"
-      );
-      return;
-    }
 
     let finalCoords = liveCoordinates;
     if (!finalCoords && values.location) {
@@ -392,6 +396,13 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       whatsappNumber: cleanWhatsapp,
       contactEmail: values.contactEmail || "",
       contactPhone: values.contactPhone || "",
+      payoutBankDetails: {
+        bankName: values.payoutBankName || "",
+        branchName: values.payoutBranchName || "",
+        accountName: values.payoutAccountName || "",
+        accountNumber: values.payoutAccountNumber || "",
+        swiftCode: values.payoutSwiftCode || "",
+      },
       policies: {
         checkIn: values.checkIn,
         checkOut: values.checkOut,
@@ -489,21 +500,31 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
               />
 
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                  Hotel Direct Reservation Desk
-                </p>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                    Internal Admin Contact &amp; Payout Bank Account
+                  </p>
+                  <p className="text-[11px] text-emerald-900/80">
+                    Strictly private — never displayed to guests. Used only by
+                    StayLux Admin to send booking alerts, cancellation notices,
+                    and wire your net payouts.
+                  </p>
+                </div>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <FormField
                     control={form.control}
-                    name="whatsappNumber"
+                    name="contactEmail"
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel className="text-xs">
-                          Hotel WhatsApp Number{" "}
-                          {isPartnerMode ? "*" : "(with country code)"}
+                          Internal Notifications Email
                         </FormLabel>
                         <FormControl>
-                          <Input placeholder="e.g. +94771234567" {...field} />
+                          <Input
+                            type="email"
+                            placeholder="reservations@hotel.com"
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -514,7 +535,9 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                     name="contactPhone"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-xs">Front Desk Phone</FormLabel>
+                        <FormLabel className="text-xs">
+                          Internal Admin Phone / WhatsApp
+                        </FormLabel>
                         <FormControl>
                           <Input placeholder="+94112345678" {...field} />
                         </FormControl>
@@ -523,25 +546,65 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                     )}
                   />
                 </div>
-                <FormField
-                  control={form.control}
-                  name="contactEmail"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-xs">
-                        Reservations Email (receives booking alerts)
-                      </FormLabel>
-                      <FormControl>
-                        <Input
-                          type="email"
-                          placeholder="reservations@hotel.com"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                <div className="grid sm:grid-cols-2 gap-3 pt-1 border-t border-emerald-200/70">
+                  <FormField
+                    control={form.control}
+                    name="payoutBankName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="text-xs">
+                          Payout Bank Name
+                        </FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. Commercial Bank" {...field} />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="payoutBranchName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="text-xs">Branch</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. Galle Fort" {...field} />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="payoutAccountName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="text-xs">
+                          Account Holder Name
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="Registered hotel account name"
+                            {...field}
+                          />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="payoutAccountNumber"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="text-xs">
+                          Bank Account Number
+                        </FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. 1000-2345-6789" {...field} />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">

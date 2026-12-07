@@ -216,21 +216,13 @@ export default function HotelPage() {
                 {`(${reviewCount} reviews)`}
               </span>
             </div>
-            {cancellationHours !== undefined && cancellationHours !== null && (
-              <Badge
-                variant="outline"
-                className={
-                  Number(cancellationHours) > 0
-                    ? "gap-1 text-emerald-700 border-emerald-200 bg-emerald-50"
-                    : "gap-1 text-neutral-700 border-neutral-200 bg-neutral-50"
-                }
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                {Number(cancellationHours) > 0
-                  ? `Free cancellation (${cancellationHours}h)`
-                  : "Non-refundable rate"}
-              </Badge>
-            )}
+            <Badge
+              variant="outline"
+              className="gap-1 text-emerald-700 border-emerald-200 bg-emerald-50"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Free bank refund up to 7 days before arrival
+            </Badge>
           </div>
 
           <p className="text-neutral-700 leading-relaxed">{hotel.description}</p>

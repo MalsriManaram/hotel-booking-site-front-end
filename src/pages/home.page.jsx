@@ -53,7 +53,7 @@ const HomePage = () => {
               The StayLux Privilege
             </span>
             <h2 className="font-display text-3xl md:text-4xl font-bold leading-tight">
-              Tailored Destinations, Member Offers & Instant WhatsApp Booking
+              Tailored Destinations, Verified Bank Transfer &amp; Concierge Support
             </h2>
             <p className="text-sm md:text-base text-neutral-300 max-w-2xl leading-relaxed">
               Explore curated city guides across{" "}
@@ -63,15 +63,15 @@ const HomePage = () => {
               {maxDiscount > 0
                 ? `, unlock up to ${maxDiscount}% off with active privilege codes`
                 : ", unlock exclusive member privileges"}
-              , and confirm your suite in seconds directly with each hotel.
+              , reserve with instant 12-hour room holds, and enjoy Admin-verified
+              bank transfer protection with free cancellation up to 7 days
+              before arrival.
             </p>
             <div className="flex flex-wrap gap-6 pt-2 text-xs text-neutral-300">
-              {cancelHours > 0 && (
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-amber-400" /> {cancelHours}h
-                  Free Cancellation
-                </span>
-              )}
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-amber-400" /> Free Refund Up
+                to 7 Days Before Arrival
+              </span>
               <span className="flex items-center gap-1.5">
                 <Sparkles className="h-4 w-4 text-amber-400" /> AI-Matched Sanctuaries
               </span>

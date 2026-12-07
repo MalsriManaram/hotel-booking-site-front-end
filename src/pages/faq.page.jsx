@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useGetFaqsQuery, useGetSiteContentQuery } from "@/lib/api";
+import { mergeContactContent } from "@/lib/defaultSiteContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -20,10 +21,8 @@ const FaqPage = () => {
 
   const { data, isLoading } = useGetFaqsQuery();
   const { data: siteContent } = useGetSiteContentQuery();
-  const whatsappDigits = (siteContent?.contact?.whatsappNumber || "").replace(
-    /[^0-9]/g,
-    ""
-  );
+  const contact = mergeContactContent(siteContent?.contact);
+  const whatsappDigits = (contact.whatsappNumber || "").replace(/[^0-9]/g, "");
   const faqs = data?.faqs || [];
   const categories = ["All", ...(data?.categories || [])];
 
@@ -48,8 +47,9 @@ const FaqPage = () => {
             How Can We Assist Your Journey?
           </h1>
           <p className="text-neutral-300 max-w-2xl mx-auto text-sm md:text-base">
-            Everything you need to know about instant WhatsApp Store booking,
-            flexible cancellations, multi-currency pricing, and member rewards.
+            Everything you need to know about StayLux bank-transfer bookings,
+            12-hour room holds, 7-day pre-arrival refunds, multi-currency
+            pricing, and member rewards.
           </p>
 
           <div className="max-w-xl mx-auto pt-3 relative">
@@ -57,7 +57,7 @@ const FaqPage = () => {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search questions — e.g. 'WhatsApp', 'cancel', 'promo'..."
+              placeholder="Search questions — e.g. 'bank transfer', 'refund', 'promo'..."
               className="h-12 pl-10 bg-white text-neutral-950 border-0"
             />
           </div>
@@ -70,17 +70,17 @@ const FaqPage = () => {
             {
               step: "01",
               title: "Choose Suite & Dates",
-              desc: "Check live per-room availability on the green/red calendar and apply any promo code.",
+              desc: "Check live per-room availability on the calendar and apply any eligible StayLux promo code.",
             },
             {
               step: "02",
-              title: "Instant SLX Reference",
-              desc: "Submit your reservation—your room dates are locked immediately with a printable voucher.",
+              title: "12-Hour Hold & Bank Transfer",
+              desc: "Submit your booking to hold your room for 12 hours, view StayLux bank details, and send your transfer slip.",
             },
             {
               step: "03",
-              title: "Confirm on WhatsApp",
-              desc: "One click opens our WhatsApp Store desk with your booking summary to finalize arrival details.",
+              title: "Admin Verification & Confirmation",
+              desc: "StayLux Admin verifies your transfer and sends your official Booking Confirmed email and WhatsApp confirmation.",
             },
           ].map((s) => (
             <Card key={s.step} className="rounded-2xl bg-white shadow-xs">

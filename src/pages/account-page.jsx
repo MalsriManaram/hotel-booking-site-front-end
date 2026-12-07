@@ -1,12 +1,26 @@
 import { useState } from "react";
-import { useUser } from "@clerk/clerk-react";
+import { Link } from "react-router";
+import { useClerk, useUser } from "@clerk/clerk-react";
+import { toast } from "sonner";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import ProfileCoverImage from "/assets/hero/hero.jpg";
 import { motion } from "framer-motion";
-import { Award, CalendarCheck, Heart } from "lucide-react";
+import { Award, CalendarCheck, Heart, ShieldAlert, Trash2 } from "lucide-react";
 import MyBookings from "@/components/bookings/MyBookings";
 import HotelCard from "@/components/hotels/HotelCard";
 import {
@@ -19,13 +33,17 @@ import {
   useGetBookingsbyUserIdQuery,
   useGetOffersQuery,
   useGetSiteContentQuery,
+  useDeleteMyGuestAccountMutation,
 } from "@/lib/api";
 import { resolveLoyaltyProgress } from "@/lib/loyalty";
 
 const AccountPage = () => {
   const { user, isLoaded } = useUser();
+  const { signOut } = useClerk();
   const [profileHovered, setProfileHovered] = useState(false);
   const [activeTab, setActiveTab] = useState("bookings");
+  const [deleteMyAccount, { isLoading: isDeletingAccount }] =
+    useDeleteMyGuestAccountMutation();
 
   const { data: wishlistData, isLoading: loadingWishlist } =
     useGetWishlistQuery(undefined, {
@@ -50,13 +68,15 @@ const AccountPage = () => {
     (b) =>
       b.adminConfirmed === true &&
       b.status !== "Canceled" &&
-      b.status !== "No_Show"
+      b.status !== "No_Show" &&
+      b.status !== "Expired"
   );
   const pendingStays = bookings.filter(
     (b) =>
       !b.adminConfirmed &&
       b.status !== "Canceled" &&
-      b.status !== "No_Show"
+      b.status !== "No_Show" &&
+      b.status !== "Expired"
   );
   const totalSpentUsd = confirmedStays.reduce(
     (sum, b) => sum + (Number(b.finalAmount ?? b.payment) || 0),
@@ -170,6 +190,19 @@ const AccountPage = () => {
           >
             <Award className="h-4 w-4" />
             StayLux Rewards
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("privacy")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
+              activeTab === "privacy"
+                ? "bg-black text-white"
+                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+            }`}
+          >
+            <ShieldAlert className="h-4 w-4" />
+            Privacy &amp; Profile
           </button>
         </div>
 
@@ -287,6 +320,86 @@ const AccountPage = () => {
               </CardContent>
             </Card>
           </div>
+        )}
+
+        {activeTab === "privacy" && (
+          <Card className="rounded-2xl border-red-200 bg-white max-w-2xl">
+            <CardContent className="p-6 space-y-4">
+              <div className="space-y-1">
+                <h3 className="text-lg font-bold text-red-900 flex items-center gap-2">
+                  <Trash2 className="h-5 w-5 text-red-600" />
+                  Delete My StayLux Profile
+                </h3>
+                <p className="text-sm text-neutral-600 leading-relaxed">
+                  Deleting your profile permanently removes your login account,
+                  saved wishlist, and anonymizes personal contact details from
+                  past booking &amp; review records in accordance with our{" "}
+                  <Link
+                    to="/privacy-policy"
+                    className="underline font-medium text-neutral-900"
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </p>
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                  <strong>Safety Check:</strong> Accounts with active upcoming
+                  confirmed stays or pending bank refunds cannot be deleted
+                  until those stays or refunds are completed.
+                </p>
+              </div>
+
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="destructive"
+                    disabled={isDeletingAccount}
+                    className="gap-2"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {isDeletingAccount
+                      ? "Deleting Profile..."
+                      : "Permanently Delete My Profile"}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      Permanently delete your StayLux profile?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This action cannot be undone. Any unpaid booking holds
+                      will be canceled, your wishlist deleted, your personal
+                      data anonymized, and your Clerk sign-in permanently
+                      removed.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Keep My Profile</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="bg-red-600 hover:bg-red-700"
+                      onClick={async () => {
+                        try {
+                          const res = await deleteMyAccount().unwrap();
+                          toast.success(
+                            res.message || "Profile permanently deleted"
+                          );
+                          await signOut({ redirectUrl: "/" });
+                        } catch (err) {
+                          toast.error(
+                            err?.data?.message ||
+                              "Could not delete profile right now"
+                          );
+                        }
+                      }}
+                    >
+                      Yes, Delete Permanently
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </CardContent>
+          </Card>
         )}
       </div>
     </motion.main>
