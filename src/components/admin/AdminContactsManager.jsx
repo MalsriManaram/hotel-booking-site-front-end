@@ -1,12 +1,26 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Mail, RotateCcw } from "lucide-react";
-import { useUpdateContactStatusMutation } from "@/lib/api";
+import { CheckCircle2, Mail, RotateCcw, Trash2 } from "lucide-react";
+import {
+  useUpdateContactStatusMutation,
+  useDeleteContactMutation,
+} from "@/lib/api";
 import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 export default function AdminContactsManager({
   contacts = [],
@@ -17,6 +31,7 @@ export default function AdminContactsManager({
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [updateContactStatus] = useUpdateContactStatusMutation();
+  const [deleteContact, { isLoading: isDeleting }] = useDeleteContactMutation();
 
   const handleToggleContact = async (contact) => {
     const next = contact.status === "resolved" ? "unread" : "resolved";
@@ -25,6 +40,15 @@ export default function AdminContactsManager({
       toast.success(`Marked inquiry as ${next}`);
     } catch {
       toast.error("Failed to update inquiry");
+    }
+  };
+
+  const handleDeleteContact = async (contact) => {
+    try {
+      await deleteContact(contact._id).unwrap();
+      toast.success(`Deleted inquiry from ${contact.name}`);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to delete inquiry");
     }
   };
 
@@ -135,6 +159,38 @@ export default function AdminContactsManager({
                     </>
                   )}
                 </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={isDeleting}
+                      className="h-7 w-7 p-0 rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
+                      title="Delete inquiry permanently"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete Inquiry?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Permanently delete the contact message from{" "}
+                        <strong>{c.name}</strong> ({c.email})? This cannot be
+                        undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => handleDeleteContact(c)}
+                        className="bg-red-600 hover:bg-red-700 text-white"
+                      >
+                        Delete Inquiry
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             </td>
           </>

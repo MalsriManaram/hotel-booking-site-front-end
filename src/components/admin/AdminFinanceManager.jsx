@@ -7,6 +7,7 @@ import {
   Eye,
   Landmark,
   MessageSquare,
+  Trash2,
 } from "lucide-react";
 import {
   useGetAdminFinanceSummaryQuery,
@@ -14,6 +15,7 @@ import {
   useSettleSingleBookingCommissionMutation,
   useSettleHotelDueCommissionsMutation,
   useReplyPartnerPayoutMessageAdminMutation,
+  useDeleteBookingAdminMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { KpiRowSkeleton, TableSkeleton } from "@/components/common/skeletons";
@@ -32,6 +34,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 const PAYOUT_TONE = {
   Pending_Payment: "neutral",
@@ -62,6 +75,19 @@ export default function AdminFinanceManager({ onOpenBankSettings }) {
     useSettleHotelDueCommissionsMutation();
   const [replyPartnerMsg, { isLoading: isReplyingMsg }] =
     useReplyPartnerPayoutMessageAdminMutation();
+  const [deleteBookingAdmin, { isLoading: isDeletingRow }] =
+    useDeleteBookingAdminMutation();
+
+  const handleDeleteLedgerRow = async (row) => {
+    try {
+      const res = await deleteBookingAdmin(row._id).unwrap();
+      toast.success(
+        res?.message || `Deleted payout record ${row.bookingRef}`
+      );
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to delete payout record");
+    }
+  };
 
   const handleEditHotelRate = (hotel) => {
     setPromptConfig({
@@ -589,6 +615,48 @@ export default function AdminFinanceManager({ onOpenBankSettings }) {
                   >
                     Update
                   </Button>
+                )}
+                {(row.payoutStatus === "Voided" ||
+                  ["Canceled", "Expired", "No_Show"].includes(row.status) ||
+                  Number(row.finalAmount) <= 0) && (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isDeletingRow}
+                        className="h-7 w-7 p-0 rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
+                        title="Delete unnecessary voided/canceled record"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>
+                          Delete Payout Record {row.bookingRef}?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Permanently remove this{" "}
+                          <strong>
+                            {(row.payoutStatus || "Voided").replace(/_/g, " ")}
+                          </strong>{" "}
+                          record for <strong>{row.hotelName}</strong>? This
+                          deletes the underlying canceled/voided reservation and
+                          cannot be undone.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => handleDeleteLedgerRow(row)}
+                          className="bg-red-600 hover:bg-red-700 text-white"
+                        >
+                          Delete Record
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 )}
               </div>
             </td>

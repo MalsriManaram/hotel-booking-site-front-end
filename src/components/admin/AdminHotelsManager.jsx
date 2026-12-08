@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import {
+  BedDouble,
   Building2,
   CheckCircle2,
   Edit3,
@@ -16,6 +17,7 @@ import {
   useGetAdminAllHotelsQuery,
   useDeleteHotelMutation,
   useUpdateHotelApprovalMutation,
+  useReviewHotelRoomChangesAdminMutation,
   useGetAdminPartnerUsersQuery,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
@@ -56,12 +58,16 @@ export default function AdminHotelsManager() {
   const [hotelFilter, setHotelFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editingHotel, setEditingHotel] = useState(null);
+  const [reviewingRoomsHotel, setReviewingRoomsHotel] = useState(null);
+  const [rejectRoomsTarget, setRejectRoomsTarget] = useState(null);
   const [statusPrompt, setStatusPrompt] = useState(null);
 
   const { formatPrice } = useCurrency();
   const [deleteHotel] = useDeleteHotelMutation();
   const [updateApproval, { isLoading: isUpdatingApproval }] =
     useUpdateHotelApprovalMutation();
+  const [reviewRoomChanges, { isLoading: isReviewingRooms }] =
+    useReviewHotelRoomChangesAdminMutation();
   const {
     data: hotelsData = [],
     isLoading,
@@ -107,13 +113,40 @@ export default function AdminHotelsManager() {
     await executeApprovalUpdate(hotel, approvalStatus, "");
   };
 
+  const handleReviewRoomChanges = async (
+    hotel,
+    decision,
+    rejectionReason = ""
+  ) => {
+    try {
+      const res = await reviewRoomChanges({
+        id: hotel._id,
+        decision,
+        rejectionReason: rejectionReason.trim(),
+      }).unwrap();
+      toast.success(
+        res?.message ||
+          (decision === "approve"
+            ? `Approved new rooms for ${hotel.name}`
+            : `Rejected room changes for ${hotel.name}`)
+      );
+      setReviewingRoomsHotel(null);
+      setRejectRoomsTarget(null);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to review room changes");
+    }
+  };
+
   const counts = hotelList.reduce(
     (acc, h) => {
       const st = h.approvalStatus || "approved";
       acc[st] = (acc[st] || 0) + 1;
+      if (h.pendingRoomChanges?.status === "pending") {
+        acc.roomUpdates += 1;
+      }
       return acc;
     },
-    { pending: 0, approved: 0, rejected: 0, suspended: 0 }
+    { pending: 0, approved: 0, rejected: 0, suspended: 0, roomUpdates: 0 }
   );
 
   const normalizedSearch = hotelFilter.trim().toLowerCase();
@@ -133,12 +166,21 @@ export default function AdminHotelsManager() {
       if (!haystack.includes(normalizedSearch)) return false;
     }
     if (statusFilter === "ALL") return true;
+    if (statusFilter === "room_updates") {
+      return h.pendingRoomChanges?.status === "pending";
+    }
     return (h.approvalStatus || "approved") === statusFilter;
   });
 
   const tabs = [
     { id: "ALL", label: "All", count: hotelList.length },
     { id: "pending", label: "Pending", count: counts.pending, tone: "warning" },
+    {
+      id: "room_updates",
+      label: "Room Updates",
+      count: counts.roomUpdates,
+      tone: "info",
+    },
     { id: "approved", label: "Approved", count: counts.approved, tone: "success" },
     { id: "rejected", label: "Rejected", count: counts.rejected, tone: "danger" },
     { id: "suspended", label: "Suspended", count: counts.suspended },
@@ -252,7 +294,9 @@ export default function AdminHotelsManager() {
                   </span>
                 </p>
                 <p className="text-[11px] text-neutral-500 tabular-nums">
-                  {hotel.roomTypes?.length || 0} types · {totalRooms} rooms
+                  {hotel.roomOrganizationMode === "rooms_only"
+                    ? `${hotel.roomTypes?.length || 0} named rooms`
+                    : `${hotel.roomTypes?.length || 0} categories · ${totalRooms} rooms`}
                   {hotel.rating ? ` · ${hotel.rating}★` : ""}
                 </p>
               </td>
@@ -261,6 +305,11 @@ export default function AdminHotelsManager() {
               <td className="px-4 py-3.5 whitespace-nowrap">
                 <div className="flex flex-col items-start gap-1">
                   <FilamentBadge tone={stMeta.tone}>{stMeta.label}</FilamentBadge>
+                  {hotel.pendingRoomChanges?.status === "pending" && (
+                    <FilamentBadge tone="info" icon={BedDouble}>
+                      Room Update Pending
+                    </FilamentBadge>
+                  )}
                   {hotel.isListed === false && (
                     <FilamentBadge tone="neutral">Hidden by Partner</FilamentBadge>
                   )}
@@ -270,6 +319,16 @@ export default function AdminHotelsManager() {
               {/* Actions */}
               <td className="px-4 py-3.5 text-right whitespace-nowrap">
                 <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                  {hotel.pendingRoomChanges?.status === "pending" && (
+                    <Button
+                      size="sm"
+                      onClick={() => setReviewingRoomsHotel(hotel)}
+                      className="h-7 px-2.5 text-[11px] rounded-md bg-sky-600 hover:bg-sky-700 text-white gap-1"
+                    >
+                      <BedDouble className="h-3 w-3" />
+                      Review Rooms
+                    </Button>
+                  )}
                   {st !== "approved" && (
                     <Button
                       size="sm"
@@ -389,6 +448,161 @@ export default function AdminHotelsManager() {
           )}
         </DialogContent>
       </Dialog>
+      {/* Side-by-Side Review Modal for Partner Room & Category Changes */}
+      <Dialog
+        open={Boolean(reviewingRoomsHotel)}
+        onOpenChange={(open) => !open && setReviewingRoomsHotel(null)}
+      >
+        <DialogContent className="max-w-4xl w-11/12 max-h-[90vh] overflow-y-auto rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BedDouble className="h-5 w-5 text-sky-600" />
+              Review Room &amp; Category Changes — {reviewingRoomsHotel?.name}
+            </DialogTitle>
+          </DialogHeader>
+
+          {reviewingRoomsHotel && (
+            <div className="space-y-4">
+              {reviewingRoomsHotel.pendingRoomChanges?.note && (
+                <div className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-950">
+                  <strong>Partner Note:</strong>{" "}
+                  {reviewingRoomsHotel.pendingRoomChanges.note}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Current Approved Rooms */}
+                <div className="rounded-xl border bg-neutral-50/70 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-600">
+                      Current Live Setup
+                    </h4>
+                    <FilamentBadge tone="neutral">
+                      {reviewingRoomsHotel.roomOrganizationMode === "rooms_only"
+                        ? "Rooms Only"
+                        : "Room Categories"}
+                    </FilamentBadge>
+                  </div>
+                  <div className="space-y-2">
+                    {(reviewingRoomsHotel.roomTypes || []).map((rt, idx) => (
+                      <div
+                        key={rt.roomKey || idx}
+                        className="rounded-lg border bg-white p-2.5 text-xs space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-neutral-900">
+                            {rt.name}
+                          </span>
+                          <span className="font-bold text-neutral-950 tabular-nums">
+                            {formatPrice(rt.price)}/night
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-500">
+                          {reviewingRoomsHotel.roomOrganizationMode !==
+                            "rooms_only" &&
+                          (rt.categoryLabel || rt.type)
+                            ? `Category: ${rt.categoryLabel || rt.type} · `
+                            : ""}
+                          {rt.totalRooms} unit{rt.totalRooms === 1 ? "" : "s"} ·{" "}
+                          {rt.capacityAdults}A / {rt.capacityChildren}C
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Requested New Rooms */}
+                <div className="rounded-xl border-2 border-sky-200 bg-sky-50/40 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-sky-800">
+                      Proposed New Setup
+                    </h4>
+                    <FilamentBadge tone="info">
+                      {reviewingRoomsHotel.pendingRoomChanges
+                        ?.roomOrganizationMode === "rooms_only"
+                        ? "Rooms Only"
+                        : "Room Categories"}
+                    </FilamentBadge>
+                  </div>
+                  <div className="space-y-2">
+                    {(
+                      reviewingRoomsHotel.pendingRoomChanges?.roomTypes || []
+                    ).map((rt, idx) => (
+                      <div
+                        key={rt.roomKey || idx}
+                        className="rounded-lg border border-sky-200 bg-white p-2.5 text-xs space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-neutral-950">
+                            {rt.name}
+                          </span>
+                          <span className="font-bold text-emerald-700 tabular-nums">
+                            {formatPrice(rt.price)}/night
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-600">
+                          {reviewingRoomsHotel.pendingRoomChanges
+                            ?.roomOrganizationMode !== "rooms_only" &&
+                          (rt.categoryLabel || rt.type)
+                            ? `Category: ${rt.categoryLabel || rt.type} · `
+                            : ""}
+                          {rt.totalRooms} unit{rt.totalRooms === 1 ? "" : "s"} ·{" "}
+                          {rt.capacityAdults}A / {rt.capacityChildren}C
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isReviewingRooms}
+                  onClick={() => setRejectRoomsTarget(reviewingRoomsHotel)}
+                  className="text-red-600 border-red-200 hover:bg-red-50 gap-1.5"
+                >
+                  <XCircle className="h-4 w-4" />
+                  Reject &amp; Request Revision
+                </Button>
+                <Button
+                  type="button"
+                  disabled={isReviewingRooms}
+                  onClick={() =>
+                    handleReviewRoomChanges(reviewingRoomsHotel, "approve")
+                  }
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {isReviewingRooms
+                    ? "Publishing..."
+                    : "Approve & Publish Live"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <ActionPromptDialog
+        open={Boolean(rejectRoomsTarget)}
+        onOpenChange={(open) => !open && setRejectRoomsTarget(null)}
+        title={`Reject Room Changes — ${rejectRoomsTarget?.name || ""}`}
+        description="Send feedback to the hotel partner explaining why their room/category update needs revision. Their current approved rooms remain live."
+        tone="danger"
+        inputType="textarea"
+        inputLabel="Revision Reason (shown to Hotel Partner)"
+        inputPlaceholder="e.g. Please clarify room capacities and verify nightly rates."
+        initialValue=""
+        required
+        confirmLabel="Reject Room Update"
+        isSubmitting={isReviewingRooms}
+        onConfirm={(reason) =>
+          handleReviewRoomChanges(rejectRoomsTarget, "reject", reason)
+        }
+      />
+
       <ActionPromptDialog
         open={Boolean(statusPrompt)}
         onOpenChange={(open) => !open && setStatusPrompt(null)}

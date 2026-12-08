@@ -29,13 +29,16 @@ const HotelListings = () => {
 
   const [selectedLocation, setSelectedLocation] = useState("ALL");
 
-  const { data: allHotels = [] } = useGetHotelsQuery();
-  const { data: filtersData } = useGetHotelFiltersQuery();
+  const { data: allHotels } = useGetHotelsQuery();
+  const { data: filtersData, isLoading: loadingFilters } =
+    useGetHotelFiltersQuery();
   const { locations, amenities: resolvedAmenities } = resolveHotelFilters(
     filtersData,
     allHotels
   );
-  const amenityFilters = resolvedAmenities.slice(0, 5);
+  const amenityFilters = Array.isArray(resolvedAmenities)
+    ? resolvedAmenities.slice(0, 5)
+    : null;
 
   const { data: wishlistData } = useGetWishlistQuery(undefined, {
     skip: !isSignedIn,
@@ -138,34 +141,46 @@ const HotelListings = () => {
       {/* Dynamic Location Tabs + Quick Amenity Chips */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
         <div className="flex items-center flex-wrap gap-2">
-          {locations.map((loc) => (
-            <LocationTab
-              key={loc}
-              selectedLocation={selectedLocation}
-              name={loc}
-              onClick={handleSelectedLocation}
-            />
-          ))}
+          {loadingFilters && !locations ? (
+            [...Array(4)].map((_, i) => (
+              <Skeleton key={i} className="h-9 w-20 rounded-full" />
+            ))
+          ) : Array.isArray(locations) && locations.length > 0 ? (
+            locations.map((loc) => (
+              <LocationTab
+                key={loc}
+                selectedLocation={selectedLocation}
+                name={loc}
+                onClick={handleSelectedLocation}
+              />
+            ))
+          ) : null}
         </div>
 
         <div className="flex items-center flex-wrap gap-1.5">
-          {amenityFilters.map((am) => {
-            const active = (amenities || []).includes(am);
-            return (
-              <button
-                key={am}
-                type="button"
-                onClick={() => toggleAmenity(am)}
-                className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                  active
-                    ? "bg-black text-white border-black"
-                    : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
-                }`}
-              >
-                {am}
-              </button>
-            );
-          })}
+          {loadingFilters && !amenityFilters ? (
+            [...Array(4)].map((_, i) => (
+              <Skeleton key={i} className="h-7 w-24 rounded-full" />
+            ))
+          ) : Array.isArray(amenityFilters) && amenityFilters.length > 0 ? (
+            amenityFilters.map((am) => {
+              const active = (amenities || []).includes(am);
+              return (
+                <button
+                  key={am}
+                  type="button"
+                  onClick={() => toggleAmenity(am)}
+                  className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                    active
+                      ? "bg-black text-white border-black"
+                      : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
+                  }`}
+                >
+                  {am}
+                </button>
+              );
+            })
+          ) : null}
         </div>
       </div>
 

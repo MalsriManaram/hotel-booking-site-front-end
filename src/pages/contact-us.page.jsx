@@ -50,13 +50,16 @@ const ContactUs = () => {
   }
 
   const contact = mergeContactContent(siteContent?.contact);
+  if (!contact) {
+    return null;
+  }
 
   const whatsappDigits = (contact.whatsappNumber || "").replace(/[^0-9]/g, "");
   const telHref = contact.phone
     ? `tel:${contact.phone.replace(/[^0-9+]/g, "")}`
     : "";
 
-  const headlineParts = (contact.headline || "Contact StayLux").split(" ");
+  const headlineParts = (contact.headline || "").split(" ").filter(Boolean);
   const lastWord = headlineParts.length > 1 ? headlineParts.pop() : "";
   const leadingHeadline = headlineParts.join(" ");
 
@@ -115,15 +118,17 @@ const ContactUs = () => {
               </div>
 
               <div className="space-y-4 text-sm md:text-base">
-                <div className="flex items-center gap-3">
-                  <FaEnvelope className="text-amber-600 shrink-0" />
-                  <a
-                    href={`mailto:${contact.email}`}
-                    className="font-medium hover:text-amber-700"
-                  >
-                    {contact.email}
-                  </a>
-                </div>
+                {contact.email && (
+                  <div className="flex items-center gap-3">
+                    <FaEnvelope className="text-amber-600 shrink-0" />
+                    <a
+                      href={`mailto:${contact.email}`}
+                      className="font-medium hover:text-amber-700"
+                    >
+                      {contact.email}
+                    </a>
+                  </div>
+                )}
 
                 {contact.phone && (
                   <div className="flex items-center gap-3">
@@ -137,10 +142,12 @@ const ContactUs = () => {
                   </div>
                 )}
 
-                <div className="flex items-center gap-3">
-                  <FaMapMarkerAlt className="text-amber-600 shrink-0" />
-                  <span>{contact.address}</span>
-                </div>
+                {contact.address && (
+                  <div className="flex items-center gap-3">
+                    <FaMapMarkerAlt className="text-amber-600 shrink-0" />
+                    <span>{contact.address}</span>
+                  </div>
+                )}
               </div>
 
               {/* Direct WhatsApp & FAQ Callout */}
@@ -325,14 +332,16 @@ const ContactUs = () => {
         </motion.div>
       </div>
 
-      {/* Working Interactive Map */}
-      <div className="max-w-7xl mx-auto mt-10">
-        <InteractiveMap
-          location={contact.mapLocation || "Colombo, Sri Lanka"}
-          title={contact.mapTitle || "StayLux Headquarters"}
-          className="h-80 md:h-96"
-        />
-      </div>
+      {/* Working Interactive Map (only when DB location is loaded) */}
+      {contact.mapLocation && (
+        <div className="max-w-7xl mx-auto mt-10">
+          <InteractiveMap
+            location={contact.mapLocation}
+            title={contact.mapTitle || contact.mapLocation}
+            className="h-80 md:h-96"
+          />
+        </div>
+      )}
     </main>
   );
 };

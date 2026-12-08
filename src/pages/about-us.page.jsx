@@ -26,12 +26,15 @@ const HIGHLIGHT_ICONS = [
 
 const AboutUs = () => {
   const { data, isLoading } = useGetSiteContentQuery();
+  const about = mergeAboutContent(data?.about);
   if (isLoading) {
     return <AboutUsSkeleton />;
   }
-  const about = mergeAboutContent(data?.about);
+  if (!about) {
+    return null;
+  }
 
-  const headlineParts = (about.headline || "About StayLux").split(" ");
+  const headlineParts = (about.headline || "").split(" ").filter(Boolean);
   const lastWord = headlineParts.length > 1 ? headlineParts.pop() : "";
   const leadingHeadline = headlineParts.join(" ");
 

@@ -1,18 +1,44 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { MessageSquareReply, Star } from "lucide-react";
-import { useGetPartnerReviewsQuery, useReplyToReviewMutation } from "@/lib/api";
+import { MessageSquareReply, Star, Trash2 } from "lucide-react";
+import {
+  useGetPartnerReviewsQuery,
+  useReplyToReviewMutation,
+  useDeleteReviewReplyMutation,
+} from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { ReviewListSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 export default function PartnerReviewsManager() {
   const { data, isLoading } = useGetPartnerReviewsQuery();
   const [replyToReview, { isLoading: isReplying }] = useReplyToReviewMutation();
+  const [deleteReviewReply, { isLoading: isDeletingReply }] =
+    useDeleteReviewReplyMutation();
   const [drafts, setDrafts] = useState({});
   const [openId, setOpenId] = useState(null);
+
+  const handleDeleteReply = async (reviewId) => {
+    try {
+      await deleteReviewReply(reviewId).unwrap();
+      toast.success("Management reply deleted");
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to delete reply");
+    }
+  };
 
   const reviews = data?.reviews || [];
 
@@ -130,7 +156,43 @@ export default function PartnerReviewsManager() {
                   </div>
                 </div>
               ) : (
-                <div className="flex justify-end">
+                <div className="flex justify-end gap-2">
+                  {hasReply && (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isDeletingReply}
+                          className="gap-1.5 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete Reply
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Delete Management Reply?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This will remove your published management reply on{" "}
+                            <strong>{rev.userName}&apos;s</strong> review. You
+                            can publish a new reply anytime later.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleDeleteReply(rev._id)}
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                          >
+                            Delete Reply
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"

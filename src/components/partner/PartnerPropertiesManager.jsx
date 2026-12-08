@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import {
+  BedDouble,
   Edit3,
   Eye,
   PauseCircle,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import CreateHotelForm from "@/components/hotels/hotel-form/CreateHotelForm";
+import PartnerRoomSetupDialog from "@/components/partner/PartnerRoomSetupDialog";
 import {
   FilamentBadge,
   FilamentTable,
@@ -52,6 +54,7 @@ export default function PartnerPropertiesManager({
 }) {
   const { formatPrice } = useCurrency();
   const [editingHotel, setEditingHotel] = useState(null);
+  const [editingRoomsHotel, setEditingRoomsHotel] = useState(null);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [deletePartnerHotel] = useDeletePartnerHotelMutation();
@@ -213,14 +216,27 @@ export default function PartnerPropertiesManager({
                   </span>
                 </p>
                 <p className="text-[11px] text-neutral-500 tabular-nums">
-                  {hotel.roomTypes?.length || 0} categories · {totalRoomsCount}{" "}
-                  rooms
+                  {hotel.roomOrganizationMode === "rooms_only"
+                    ? `${hotel.roomTypes?.length || 0} named room${
+                        (hotel.roomTypes?.length || 0) === 1 ? "" : "s"
+                      } (no categories)`
+                    : `${hotel.roomTypes?.length || 0} categories · ${totalRoomsCount} rooms`}
                 </p>
               </td>
 
               <td className="px-4 py-3.5 whitespace-nowrap">
                 <div className="flex flex-col items-start gap-1">
                   <FilamentBadge tone={stMeta.tone}>{stMeta.label}</FilamentBadge>
+                  {hotel.pendingRoomChanges?.status === "pending" && (
+                    <FilamentBadge tone="info">
+                      Room Edit Pending Approval
+                    </FilamentBadge>
+                  )}
+                  {hotel.pendingRoomChanges?.status === "rejected" && (
+                    <FilamentBadge tone="danger">
+                      Room Edit Needs Revision
+                    </FilamentBadge>
+                  )}
                   {hotel.isListed === false && (
                     <FilamentBadge tone="neutral">Paused by You</FilamentBadge>
                   )}
@@ -254,6 +270,16 @@ export default function PartnerPropertiesManager({
                   <Button
                     size="sm"
                     variant="outline"
+                    onClick={() => setEditingRoomsHotel(hotel)}
+                    className="h-7 px-2.5 text-[11px] rounded-md gap-1 border-amber-200 bg-amber-50/50 text-amber-950 hover:bg-amber-100/70"
+                    title="Edit Room Categories or Named Rooms (Admin Approval)"
+                  >
+                    <BedDouble className="h-3 w-3 text-amber-700" />
+                    Rooms
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
                     onClick={() => setEditingHotel(hotel)}
                     className="h-7 px-2.5 text-[11px] rounded-md gap-1"
                   >
@@ -270,12 +296,22 @@ export default function PartnerPropertiesManager({
                       <>
                         <PlayCircle className="h-3 w-3 text-emerald-600" />
                         Resume
-                      </>
+                        <PartnerRoomSetupDialog
+        open={Boolean(editingRoomsHotel)}
+        onOpenChange={(open) => !open && setEditingRoomsHotel(null)}
+        hotel={editingRoomsHotel}
+      />
+    </>
                     ) : (
                       <>
                         <PauseCircle className="h-3 w-3 text-amber-600" />
                         Pause
-                      </>
+                        <PartnerRoomSetupDialog
+        open={Boolean(editingRoomsHotel)}
+        onOpenChange={(open) => !open && setEditingRoomsHotel(null)}
+        hotel={editingRoomsHotel}
+      />
+    </>
                     )}
                   </Button>
                   <AlertDialog>
@@ -311,7 +347,12 @@ export default function PartnerPropertiesManager({
                   </AlertDialog>
                 </div>
               </td>
-            </>
+              <PartnerRoomSetupDialog
+        open={Boolean(editingRoomsHotel)}
+        onOpenChange={(open) => !open && setEditingRoomsHotel(null)}
+        hotel={editingRoomsHotel}
+      />
+    </>
           );
         }}
       />
@@ -333,6 +374,11 @@ export default function PartnerPropertiesManager({
           )}
         </DialogContent>
       </Dialog>
+      <PartnerRoomSetupDialog
+        open={Boolean(editingRoomsHotel)}
+        onOpenChange={(open) => !open && setEditingRoomsHotel(null)}
+        hotel={editingRoomsHotel}
+      />
     </>
   );
 }

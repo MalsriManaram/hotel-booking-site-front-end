@@ -1,38 +1,8 @@
-export const DEFAULT_LOCATIONS = ["ALL", "Australia", "Japan", "Italy", "France"];
-
-export const DEFAULT_AMENITIES = [
-  "Free Wi-Fi",
-  "Restaurant",
-  "Swimming Pool",
-  "Spa & Wellness",
-  "Airport Shuttle",
-];
-
-export const DEFAULT_QUICK_PROMPTS = [
-  "Romantic hotel in Paris under $250",
-  "Harbour view luxury stay in Sydney",
-  "Peaceful garden retreat in Kyoto",
-  "Top rated city suite in Tokyo",
-];
-
-export const DEFAULT_SUGGESTED_INTENTS = [
-  {
-    title: "Anniversary weekend",
-    prompt: "Romantic stay in Paris under $250 rated 4.5+",
-  },
-  {
-    title: "Harbour views",
-    prompt: "Waterfront hotel in Sydney with restaurant",
-  },
-  {
-    title: "Quiet & cultural",
-    prompt: "Peaceful garden retreat in Kyoto with spa",
-  },
-  {
-    title: "Value city break",
-    prompt: "Affordable central hotel in Tokyo with free wifi",
-  },
-];
+/**
+ * Resolves Home/Explore filter metadata strictly from live DB responses.
+ * Returns null for each field until DB data has loaded — never injects
+ * hardcoded dummy countries, amenities, prompts, or intents.
+ */
 
 function extractCountry(location) {
   const parts = String(location || "")
@@ -42,19 +12,12 @@ function extractCountry(location) {
   return parts[parts.length - 1] || "";
 }
 
-/**
- * Resolves Home/Explore filter metadata with 3-tier resilience:
- * 1. Live DB `/api/hotels/filters` response when available
- * 2. Live derivation from the loaded `hotels` array if `/api/hotels/filters` is unavailable
- * 3. Built-in defaults matching the curated global collection so filter pills and
- *    "Try:" quick prompts never disappear.
- */
-export function resolveHotelFilters(filtersData, hotels = []) {
+export function resolveHotelFilters(filtersData, hotels = null) {
   const hotelArray = Array.isArray(hotels) ? hotels : [];
 
-  // 1. Locations
+  // 1. Locations (DB filters -> derived from DB hotels -> null)
   let locations =
-    Array.isArray(filtersData?.locations) && filtersData.locations.length > 1
+    Array.isArray(filtersData?.locations) && filtersData.locations.length > 0
       ? filtersData.locations
       : null;
 
@@ -68,11 +31,8 @@ export function resolveHotelFilters(filtersData, hotels = []) {
       locations = ["ALL", ...Array.from(set)];
     }
   }
-  if (!locations) {
-    locations = DEFAULT_LOCATIONS;
-  }
 
-  // 2. Amenities + Counts
+  // 2. Amenities + Counts (DB filters -> derived from DB hotels -> null)
   let amenityCounts =
     Array.isArray(filtersData?.amenityCounts) &&
     filtersData.amenityCounts.length > 0
@@ -94,28 +54,27 @@ export function resolveHotelFilters(filtersData, hotels = []) {
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     }
   }
-  if (!amenityCounts) {
-    amenityCounts = DEFAULT_AMENITIES.map((name) => ({ name, count: 0 }));
-  }
 
   const amenities =
     Array.isArray(filtersData?.amenities) && filtersData.amenities.length > 0
       ? filtersData.amenities
-      : amenityCounts.map((a) => a.name);
+      : amenityCounts
+      ? amenityCounts.map((a) => a.name)
+      : null;
 
-  // 3. Quick Prompts ("Try: ...")
+  // 3. Quick Prompts ("Try: ...") — strictly from DB
   const quickPrompts =
     Array.isArray(filtersData?.quickPrompts) &&
     filtersData.quickPrompts.length > 0
       ? filtersData.quickPrompts
-      : DEFAULT_QUICK_PROMPTS;
+      : null;
 
-  // 4. Suggested Intents (Explore Hotels cards)
+  // 4. Suggested Intents — strictly from DB
   const suggestedIntents =
     Array.isArray(filtersData?.suggestedIntents) &&
     filtersData.suggestedIntents.length > 0
       ? filtersData.suggestedIntents
-      : DEFAULT_SUGGESTED_INTENTS;
+      : null;
 
   return {
     locations,

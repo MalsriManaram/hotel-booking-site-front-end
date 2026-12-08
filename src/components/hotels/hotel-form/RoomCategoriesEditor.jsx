@@ -1,39 +1,43 @@
-import { BedDouble, Plus, Trash2 } from "lucide-react";
+import { BedDouble, DoorOpen, Layers, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
-export const ROOM_TYPE_OPTIONS = [
-  { value: "single", label: "Single", defaultName: "Classic Single Room" },
-  { value: "double", label: "Double", defaultName: "Superior Double Room" },
-  { value: "twin", label: "Twin", defaultName: "Twin Standard Room" },
-  { value: "deluxe", label: "Deluxe", defaultName: "Deluxe Panoramic Room" },
-  { value: "suite", label: "Suite", defaultName: "Executive Luxury Suite" },
-  { value: "family", label: "Family", defaultName: "Family Connecting Room" },
-  { value: "villa", label: "Villa", defaultName: "Private Pool Villa" },
-  { value: "custom", label: "Custom", defaultName: "Signature Room" },
+export const CATEGORY_SUGGESTIONS = [
+  "Standard",
+  "Single",
+  "Double",
+  "Twin",
+  "Deluxe",
+  "Suite",
+  "Family",
+  "Villa",
+  "Cottage",
+  "Ocean View",
+  "Garden Wing",
+  "Penthouse",
 ];
 
 export default function RoomCategoriesEditor({
-  roomCategories,
-  startingPrice,
+  roomOrganizationMode = "categories",
+  onModeChange,
+  roomCategories = [],
+  startingPrice = 0,
   onAdd,
   onUpdate,
   onRemove,
 }) {
+  const isRoomsOnly = roomOrganizationMode === "rooms_only";
+
   return (
-    <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3.5">
+    <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-4">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
           <h3 className="font-bold text-sm text-neutral-950 flex items-center gap-2">
             <BedDouble className="h-4 w-4 text-amber-600" />
-            Room Categories &amp; Nightly Pricing (USD)
+            {isRoomsOnly
+              ? "Individual Named Rooms & Nightly Pricing (USD)"
+              : "Custom Room Categories & Nightly Pricing (USD)"}
           </h3>
           <p className="text-xs text-neutral-500 mt-0.5">
             Hotel starting price automatically syncs to your lowest room rate:{" "}
@@ -42,7 +46,7 @@ export default function RoomCategoriesEditor({
             </strong>
           </p>
         </div>
-        {roomCategories.length < 12 && (
+        {roomCategories.length < 24 && (
           <Button
             type="button"
             size="sm"
@@ -50,52 +54,103 @@ export default function RoomCategoriesEditor({
             onClick={onAdd}
             className="gap-1.5 bg-white shrink-0 h-8 text-xs"
           >
-            <Plus className="h-3.5 w-3.5" /> Add Room Category
+            <Plus className="h-3.5 w-3.5" />
+            {isRoomsOnly ? "Add Room" : "Add Room Category"}
           </Button>
         )}
       </div>
 
+      {/* Mode Switcher: Categorized vs Rooms Only */}
+      {onModeChange && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onModeChange("categories")}
+            className={`text-left rounded-xl border p-3 transition-all ${
+              !isRoomsOnly
+                ? "bg-white border-neutral-950 ring-1 ring-neutral-950 shadow-2xs"
+                : "bg-white/60 border-neutral-200 hover:border-neutral-300"
+            }`}
+          >
+            <p className="text-xs font-bold text-neutral-950 flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-amber-600" />
+              Use Room Categories
+            </p>
+            <p className="text-[11px] text-neutral-500 mt-0.5">
+              Define custom categories for your hotel (e.g. Deluxe, Heritage
+              Wing, Pool Villa) with multiple rooms per category.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onModeChange("rooms_only")}
+            className={`text-left rounded-xl border p-3 transition-all ${
+              isRoomsOnly
+                ? "bg-white border-neutral-950 ring-1 ring-neutral-950 shadow-2xs"
+                : "bg-white/60 border-neutral-200 hover:border-neutral-300"
+            }`}
+          >
+            <p className="text-xs font-bold text-neutral-950 flex items-center gap-1.5">
+              <DoorOpen className="h-3.5 w-3.5 text-emerald-600" />
+              Rooms Only (No Categories)
+            </p>
+            <p className="text-[11px] text-neutral-500 mt-0.5">
+              Ideal for boutique hotels, villas &amp; guesthouses without
+              categories — list each room by its own name.
+            </p>
+          </button>
+        </div>
+      )}
+
+      <datalist id="staylux-room-category-suggestions">
+        {CATEGORY_SUGGESTIONS.map((cat) => (
+          <option key={cat} value={cat} />
+        ))}
+      </datalist>
+
+      {/* Rows */}
       <div className="space-y-2.5">
         {roomCategories.map((room, idx) => (
           <div
-            key={idx}
+            key={room.roomKey || idx}
             className="bg-white p-3.5 rounded-xl border border-neutral-200 space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-3">
-                <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                  Category Type
-                </label>
-                <Select
-                  value={room.type}
-                  onValueChange={(val) => onUpdate(idx, "type", val)}
-                >
-                  <SelectTrigger className="h-9 text-xs bg-white">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ROOM_TYPE_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {!isRoomsOnly && (
+                <div className="sm:col-span-4">
+                  <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
+                    Category Name (Customizable)
+                  </label>
+                  <Input
+                    list="staylux-room-category-suggestions"
+                    className="h-9 text-xs bg-white"
+                    value={room.categoryLabel ?? ""}
+                    onChange={(e) =>
+                      onUpdate(idx, "categoryLabel", e.target.value)
+                    }
+                    placeholder="e.g. Deluxe, Ocean Villa, Heritage..."
+                  />
+                </div>
+              )}
 
-              <div className="sm:col-span-6">
+              <div className={isRoomsOnly ? "sm:col-span-8" : "sm:col-span-5"}>
                 <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                  Room Display Name *
+                  {isRoomsOnly ? "Room Name *" : "Room Display Name *"}
                 </label>
                 <Input
                   className="h-9 text-xs bg-white"
                   value={room.name}
                   onChange={(e) => onUpdate(idx, "name", e.target.value)}
-                  placeholder="Deluxe Ocean View Room"
+                  placeholder={
+                    isRoomsOnly
+                      ? "e.g. Room 101 – Lotus, Garden Cottage"
+                      : "e.g. Deluxe Ocean View Room"
+                  }
                 />
               </div>
 
-              <div className="sm:col-span-3">
+              <div className={isRoomsOnly ? "sm:col-span-4" : "sm:col-span-3"}>
                 <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
                   Nightly Price (USD) *
                 </label>
@@ -118,7 +173,7 @@ export default function RoomCategoriesEditor({
                 <Input
                   type="number"
                   min="1"
-                  max="10"
+                  max="12"
                   className="h-9 text-xs bg-white tabular-nums"
                   value={room.capacityAdults}
                   onChange={(e) =>
@@ -145,7 +200,7 @@ export default function RoomCategoriesEditor({
 
               <div className="sm:col-span-4">
                 <label className="text-[11px] font-semibold text-neutral-600 block mb-1">
-                  Total Rooms in Category
+                  {isRoomsOnly ? "Units of This Room" : "Total Rooms in Category"}
                 </label>
                 <Input
                   type="number"
@@ -163,7 +218,7 @@ export default function RoomCategoriesEditor({
                   variant="ghost"
                   onClick={() => onRemove(idx)}
                   className="h-9 px-2.5 text-xs text-red-600 hover:bg-red-50 hover:text-red-700 gap-1"
-                  title="Remove category"
+                  title={isRoomsOnly ? "Remove room" : "Remove category"}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span className="sm:hidden">Remove</span>

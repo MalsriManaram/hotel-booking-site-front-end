@@ -89,6 +89,13 @@ export const partnersApi = baseApi.injectEndpoints({
         "AdminStats",
       ],
     }),
+    deletePartnerApplicationAdmin: builder.mutation({
+      query: (id) => ({
+        url: `partners/admin/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["PartnerApplications", "AdminStats"],
+    }),
   }),
 });
 
@@ -106,4 +113,5 @@ export const {
   useCreatePartnerManuallyAdminMutation,
   useReviewPartnerApplicationMutation,
   useRevokePartnerAccessMutation,
+  useDeletePartnerApplicationAdminMutation,
 } = partnersApi;

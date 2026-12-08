@@ -6,10 +6,12 @@ import {
   Lock,
   MessageSquare,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import {
   useGetPartnerBookingsQuery,
   useSendPartnerPayoutReminderMutation,
+  useDeleteOldBookingPartnerMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import {
@@ -24,6 +26,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 const STATUS_TONE = {
   Pending_Payment: "warning",
@@ -68,11 +81,24 @@ export default function PartnerBookingsManager() {
   const { data, isLoading, isError, refetch } = useGetPartnerBookingsQuery();
   const [sendReminder, { isLoading: isSendingReminder }] =
     useSendPartnerPayoutReminderMutation();
+  const [deleteOldPartnerBooking, { isLoading: isDeletingOld }] =
+    useDeleteOldBookingPartnerMutation();
   const bookings = data?.bookings || [];
   const adminWhatsappDigits = data?.adminWhatsappDigits || "";
   const chatBooking = chatBookingId
     ? bookings.find((b) => b._id === chatBookingId) || null
     : null;
+
+  const handleDeleteOldBooking = async (booking) => {
+    try {
+      const res = await deleteOldPartnerBooking(booking._id).unwrap();
+      toast.success(
+        res?.message || `Removed old booking ${booking.bookingRef}`
+      );
+    } catch (err) {
+      toast.error(err?.data?.message || "Could not remove booking");
+    }
+  };
 
   const handleSendMessageToAdmin = async (note) => {
     if (!chatBooking) return false;
@@ -310,6 +336,52 @@ export default function PartnerBookingsManager() {
                         ? ` (${b.payoutMessages.length})`
                         : ""}
                     </Button>
+                  )}
+                {["Completed", "Canceled", "Expired", "No_Show"].includes(
+                  b.status
+                ) &&
+                  !["Escrow_Held", "Payable", "Overdue"].includes(
+                    b.payoutStatus
+                  ) && (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={isDeletingOld}
+                          className="h-6 px-2 text-[10px] rounded-md text-red-600 hover:bg-red-50 hover:text-red-700 gap-1"
+                          title="Remove old/unnecessary booking from your table"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Delete
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Remove Old Booking {b.bookingRef}?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Remove this{" "}
+                            <strong>
+                              {String(b.status || "").replace(/_/g, " ")}
+                            </strong>{" "}
+                            reservation for{" "}
+                            <strong>{b.hotelId?.name || "your property"}</strong>{" "}
+                            from your Partner Portal tables?
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleDeleteOldBooking(b)}
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                          >
+                            Remove Record
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   )}
               </div>
             </td>

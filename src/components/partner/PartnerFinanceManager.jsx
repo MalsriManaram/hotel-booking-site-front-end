@@ -5,10 +5,12 @@ import {
   Eye,
   MessageSquare,
   Printer,
+  Trash2,
 } from "lucide-react";
 import {
   useGetPartnerFinanceSummaryQuery,
   useSendPartnerPayoutReminderMutation,
+  useDeleteOldBookingPartnerMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { KpiRowSkeleton, TableSkeleton } from "@/components/common/skeletons";
@@ -26,6 +28,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 const PAYOUT_TONE = {
   Pending_Payment: "neutral",
@@ -50,10 +63,23 @@ export default function PartnerFinanceManager() {
     useGetPartnerFinanceSummaryQuery();
   const [sendReminder, { isLoading: isSendingReminder }] =
     useSendPartnerPayoutReminderMutation();
+  const [deleteOldPartnerBooking, { isLoading: isDeletingOld }] =
+    useDeleteOldBookingPartnerMutation();
   const [ledgerFilter, setLedgerFilter] = useState("ALL");
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [chatRowId, setChatRowId] = useState(null);
   const [proofPreviewRow, setProofPreviewRow] = useState(null);
+
+  const handleDeleteOldPayoutRow = async (row) => {
+    try {
+      const res = await deleteOldPartnerBooking(row._id).unwrap();
+      toast.success(
+        res?.message || `Removed old payout entry ${row.bookingRef}`
+      );
+    } catch (err) {
+      toast.error(err?.data?.message || "Could not remove payout entry");
+    }
+  };
 
   const handlePrintStatement = (ledger, totals) => {
     const win = window.open("", "_blank", "noopener,noreferrer,width=840,height=720");
@@ -461,6 +487,51 @@ export default function PartnerFinanceManager() {
                       <MessageSquare className="h-3 w-3" />
                       Chat ({row.payoutMessages.length})
                     </Button>
+                  )}
+
+                {["Completed", "Canceled", "Expired", "No_Show"].includes(
+                  row.status
+                ) &&
+                  !["Escrow_Held", "Payable", "Overdue"].includes(
+                    row.payoutStatus
+                  ) && (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={isDeletingOld}
+                          className="h-7 w-7 p-0 rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
+                          title="Remove old settled/voided entry from your statement"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Remove Payout Entry {row.bookingRef}?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Remove this{" "}
+                            <strong>
+                              {(row.payoutStatus || "").replace(/_/g, " ")}
+                            </strong>{" "}
+                            entry from your Partner Net Payout Statement? Your
+                            lifetime earnings totals will remain preserved.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleDeleteOldPayoutRow(row)}
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                          >
+                            Remove Entry
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   )}
               </div>
             </td>

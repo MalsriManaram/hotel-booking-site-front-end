@@ -586,18 +586,20 @@ const BecomePartnerPage = () => {
                   hospitality team to uphold the quality of the StayLux
                   collection. Reach out to our partnerships desk to get started.
                 </p>
-                <div className="pt-2 border-t border-neutral-100 flex items-center gap-2 text-xs text-neutral-600">
-                  <Mail className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span>
-                    Partnerships Desk:{" "}
-                    <a
-                      href={`mailto:${contact.email}`}
-                      className="font-semibold text-neutral-900 hover:underline"
-                    >
-                      {contact.email}
-                    </a>
-                  </span>
-                </div>
+                {contact?.email && (
+                  <div className="pt-2 border-t border-neutral-100 flex items-center gap-2 text-xs text-neutral-600">
+                    <Mail className="h-4 w-4 text-amber-600 shrink-0" />
+                    <span>
+                      Partnerships Desk:{" "}
+                      <a
+                        href={`mailto:${contact.email}`}
+                        className="font-semibold text-neutral-900 hover:underline"
+                      >
+                        {contact.email}
+                      </a>
+                    </span>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

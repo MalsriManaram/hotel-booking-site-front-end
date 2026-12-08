@@ -22,7 +22,7 @@ const FaqPage = () => {
   const { data, isLoading } = useGetFaqsQuery();
   const { data: siteContent } = useGetSiteContentQuery();
   const contact = mergeContactContent(siteContent?.contact);
-  const whatsappDigits = (contact.whatsappNumber || "").replace(/[^0-9]/g, "");
+  const whatsappDigits = (contact?.whatsappNumber || "").replace(/[^0-9]/g, "");
   const faqs = data?.faqs || [];
   const categories = ["All", ...(data?.categories || [])];
 

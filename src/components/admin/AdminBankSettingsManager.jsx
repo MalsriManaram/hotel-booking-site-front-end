@@ -34,38 +34,44 @@ export default function AdminBankSettingsManager() {
   const [updateBankSettings, { isLoading: isSavingBank }] =
     useUpdateAdminBankAndPayoutSettingsMutation();
 
-  const [defaultRateInput, setDefaultRateInput] = useState("10");
+  const [defaultRateInput, setDefaultRateInput] = useState("");
   const [bankForm, setBankForm] = useState({
     bankName: "",
     branchName: "",
-    accountName: "StayLux Hospitality",
+    accountName: "",
     accountNumber: "",
     swiftCode: "",
     instructions: "",
-    paymentHoldHours: "12",
-    freeCancellationDays: "7",
-    payoutReleaseRule: "within_24h",
-    payoutCycleHours: "24",
-    payoutGraceDays: "1",
+    paymentHoldHours: "",
+    freeCancellationDays: "",
+    payoutReleaseRule: "",
+    payoutCycleHours: "",
+    payoutGraceDays: "",
   });
 
   useEffect(() => {
     if (!data) return;
-    if (data.defaultCommissionRate !== undefined) {
+    if (data.defaultCommissionRate != null) {
       setDefaultRateInput(String(data.defaultCommissionRate));
     }
     setBankForm({
       bankName: data.bankDetails?.bankName || "",
       branchName: data.bankDetails?.branchName || "",
-      accountName: data.bankDetails?.accountName || "StayLux Hospitality",
+      accountName: data.bankDetails?.accountName || "",
       accountNumber: data.bankDetails?.accountNumber || "",
       swiftCode: data.bankDetails?.swiftCode || "",
       instructions: data.bankDetails?.instructions || "",
-      paymentHoldHours: String(data.paymentHoldHours ?? 12),
-      freeCancellationDays: String(data.freeCancellationDays ?? 7),
-      payoutReleaseRule: data.payoutReleaseRule || "within_24h",
-      payoutCycleHours: String(data.payoutCycleHours ?? 24),
-      payoutGraceDays: String(data.payoutGraceDays ?? 1),
+      paymentHoldHours:
+        data.paymentHoldHours != null ? String(data.paymentHoldHours) : "",
+      freeCancellationDays:
+        data.freeCancellationDays != null
+          ? String(data.freeCancellationDays)
+          : "",
+      payoutReleaseRule: data.payoutReleaseRule || "",
+      payoutCycleHours:
+        data.payoutCycleHours != null ? String(data.payoutCycleHours) : "",
+      payoutGraceDays:
+        data.payoutGraceDays != null ? String(data.payoutGraceDays) : "",
     });
   }, [data]);
 
@@ -105,7 +111,7 @@ export default function AdminBankSettingsManager() {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || (!isError && !data)) {
     return <FormCardSkeleton fields={6} />;
   }
 

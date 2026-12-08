@@ -87,7 +87,7 @@ const HeroForm = () => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
-                quickPrompts[0]
+                quickPrompts?.[0]
                   ? `Search by vibe, city, or budget — e.g. '${quickPrompts[0]}'`
                   : "Search by vibe, destination, amenity, or nightly budget..."
               }
@@ -201,19 +201,21 @@ const HeroForm = () => {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 pt-1 text-left">
-          <span className="text-xs font-semibold text-neutral-500">Try:</span>
-          {quickPrompts.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => handleQuickPrompt(item)}
-              className="text-xs bg-neutral-100 hover:bg-amber-100 hover:text-amber-950 text-neutral-700 px-2.5 py-1 rounded-full transition-colors"
-            >
-              {item}
-            </button>
-          ))}
-        </div>
+        {Array.isArray(quickPrompts) && quickPrompts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-left">
+            <span className="text-xs font-semibold text-neutral-500">Try:</span>
+            {quickPrompts.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => handleQuickPrompt(item)}
+                className="text-xs bg-neutral-100 hover:bg-amber-100 hover:text-amber-950 text-neutral-700 px-2.5 py-1 rounded-full transition-colors"
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        )}
       </form>
     </div>
   );

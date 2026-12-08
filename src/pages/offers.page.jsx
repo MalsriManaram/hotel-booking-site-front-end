@@ -4,10 +4,6 @@ import { motion } from "framer-motion";
 import { Award, Check, Copy, Gift, Sparkles, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { useGetOffersQuery, useGetSiteContentQuery } from "@/lib/api";
-import {
-  DEFAULT_CURATED_PACKAGES,
-  DEFAULT_LOYALTY_CONFIG,
-} from "@/lib/defaultSiteContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,17 +45,17 @@ const OffersPage = () => {
   const offers = data?.offers || [];
   const platformOffers = offers.filter((o) => o.scope !== "hotel");
   const hotelOffers = offers.filter((o) => o.scope === "hotel");
-  const curatedPackages =
-    siteContent?.curatedPackages?.length > 0
-      ? siteContent.curatedPackages
-      : DEFAULT_CURATED_PACKAGES;
-  const loyaltyConfig = siteContent?.loyalty || DEFAULT_LOYALTY_CONFIG;
-  const loyaltyTiers =
-    loyaltyConfig.tiers?.length > 0
-      ? loyaltyConfig.tiers
-      : DEFAULT_LOYALTY_CONFIG.tiers;
+  const curatedPackages = Array.isArray(siteContent?.curatedPackages)
+    ? siteContent.curatedPackages
+    : null;
+  const loyaltyConfig = siteContent?.loyalty || null;
+  const loyaltyTiers = Array.isArray(loyaltyConfig?.tiers)
+    ? loyaltyConfig.tiers
+    : null;
   const pointsPerUsd =
-    Number(loyaltyConfig.pointsPerUsd) || DEFAULT_LOYALTY_CONFIG.pointsPerUsd;
+    loyaltyConfig?.pointsPerUsd != null
+      ? Number(loyaltyConfig.pointsPerUsd)
+      : null;
 
   const handleCopy = async (code) => {
     try {
@@ -281,7 +277,7 @@ const OffersPage = () => {
           </section>
         )}
 
-        {(loadingSiteContent || curatedPackages.length > 0) && (
+        {(loadingSiteContent || (curatedPackages && curatedPackages.length > 0)) && (
           <section className="space-y-5">
             <h2 className="font-display text-3xl font-bold flex items-center gap-2">
               <Sparkles className="h-6 w-6 text-amber-600" /> Curated Stay
@@ -340,13 +336,15 @@ const OffersPage = () => {
           </section>
         )}
 
-        {(loadingSiteContent || loyaltyTiers.length > 0) && (
+        {(loadingSiteContent || (loyaltyTiers && loyaltyTiers.length > 0)) && (
           <section className="rounded-3xl bg-white border border-neutral-200 p-8 md:p-10 space-y-6 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <span className="text-xs uppercase tracking-[0.2em] text-amber-600 font-semibold">
-                  Earn {pointsPerUsd} Points Per $1 USD (Admin-Confirmed Stays)
-                </span>
+                {pointsPerUsd != null && (
+                  <span className="text-xs uppercase tracking-[0.2em] text-amber-600 font-semibold">
+                    Earn {pointsPerUsd} Points Per $1 USD (Admin-Confirmed Stays)
+                  </span>
+                )}
                 <h2 className="font-display text-3xl font-bold mt-1 flex items-center gap-2">
                   <Award className="h-6 w-6 text-amber-600" /> StayLux Loyalty
                   Tiers

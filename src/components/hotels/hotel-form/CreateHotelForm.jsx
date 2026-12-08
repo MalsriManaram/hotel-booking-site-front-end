@@ -26,9 +26,7 @@ import {
   hasValidCoordinates,
 } from "@/components/common/InteractiveMap";
 import GalleryUploader from "./GalleryUploader";
-import RoomCategoriesEditor, {
-  ROOM_TYPE_OPTIONS,
-} from "./RoomCategoriesEditor";
+import RoomCategoriesEditor from "./RoomCategoriesEditor";
 import LocationPickerSection from "./LocationPickerSection";
 import { Button } from "@/components/ui/button";
 import {
@@ -131,36 +129,40 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   );
   const [extraImageInput, setExtraImageInput] = useState("");
 
+  const [roomOrganizationMode, setRoomOrganizationMode] = useState(
+    initialData?.roomOrganizationMode === "rooms_only"
+      ? "rooms_only"
+      : "categories"
+  );
+
   const [roomCategories, setRoomCategories] = useState(() => {
     if (initialData?.roomTypes?.length > 0) {
       return initialData.roomTypes.map((r) => ({
         roomKey: r.roomKey || "",
-        type: r.type || "single",
-        name: r.name || "Classic Room",
+        type: r.type || "custom",
+        categoryLabel:
+          r.categoryLabel !== undefined
+            ? r.categoryLabel
+            : r.type && r.type !== "custom" && r.type !== "room"
+            ? r.type.charAt(0).toUpperCase() + r.type.slice(1)
+            : "",
+        name: r.name || "",
         price: String(r.price ?? ""),
         capacityAdults: String(r.capacityAdults ?? 2),
         capacityChildren: String(r.capacityChildren ?? 1),
-        totalRooms: String(r.totalRooms ?? 4),
+        totalRooms: String(r.totalRooms ?? 1),
         isActive: r.isActive !== false,
       }));
     }
-    const base = initialData?.price ? Number(initialData.price) : 150;
     return [
       {
-        type: "single",
-        name: "Classic Single Room",
-        price: String(base),
+        type: "custom",
+        categoryLabel: "",
+        name: "",
+        price: initialData?.price ? String(initialData.price) : "",
         capacityAdults: "2",
         capacityChildren: "1",
-        totalRooms: "5",
-      },
-      {
-        type: "double",
-        name: "Superior Double Room",
-        price: String(Math.round(base * 1.3)),
-        capacityAdults: "3",
-        capacityChildren: "2",
-        totalRooms: "4",
+        totalRooms: "1",
       },
     ];
   });
@@ -278,22 +280,33 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     setExtraImageInput("");
   };
 
+  const handleRoomModeChange = (nextMode) => {
+    setRoomOrganizationMode(nextMode);
+    if (nextMode === "rooms_only") {
+      setRoomCategories((prev) =>
+        prev.map((item) => ({
+          ...item,
+          type: "room",
+          categoryLabel: "",
+        }))
+      );
+    }
+  };
+
   const updateRoomCategory = (idx, field, value) => {
     setRoomCategories((prev) =>
       prev.map((item, i) => {
         if (i !== idx) return item;
-        if (field === "type") {
-          const preset = ROOM_TYPE_OPTIONS.find((opt) => opt.value === value);
-          const isDefaultTitle = ROOM_TYPE_OPTIONS.some(
-            (opt) => opt.defaultName === item.name
-          );
+        if (field === "categoryLabel") {
           return {
             ...item,
-            type: value,
-            name:
-              !item.name || isDefaultTitle
-                ? preset?.defaultName || item.name
-                : item.name,
+            categoryLabel: value,
+            type:
+              value
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "") || "custom",
           };
         }
         return { ...item, [field]: value };
@@ -302,33 +315,28 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   };
 
   const addRoomCategory = () => {
-    const usedTypes = new Set(roomCategories.map((r) => r.type));
-    const nextOpt =
-      ROOM_TYPE_OPTIONS.find((o) => !usedTypes.has(o.value)) ||
-      ROOM_TYPE_OPTIONS[3];
-    const suggestedPrice =
-      startingPrice > 0 ? Math.round(startingPrice * 1.5) : 220;
-
+    const isRoomsOnly = roomOrganizationMode === "rooms_only";
     setRoomCategories((prev) => [
       ...prev,
       {
-        type: nextOpt.value,
-        name: `${nextOpt.defaultName}${
-          prev.some((p) => p.name === nextOpt.defaultName)
-            ? ` ${prev.length + 1}`
-            : ""
-        }`,
-        price: String(suggestedPrice),
-        capacityAdults: nextOpt.value === "suite" ? "4" : "2",
-        capacityChildren: "2",
-        totalRooms: "3",
+        type: isRoomsOnly ? "room" : "custom",
+        categoryLabel: "",
+        name: "",
+        price: startingPrice > 0 ? String(startingPrice) : "",
+        capacityAdults: "2",
+        capacityChildren: "1",
+        totalRooms: isRoomsOnly ? "1" : "2",
       },
     ]);
   };
 
   const removeRoomCategory = (idx) => {
     if (roomCategories.length <= 1) {
-      toast.error("A hotel must have at least one room category");
+      toast.error(
+        roomOrganizationMode === "rooms_only"
+          ? "A hotel must have at least one room"
+          : "A hotel must have at least one room category"
+      );
       return;
     }
     setRoomCategories((prev) => prev.filter((_, i) => i !== idx));
@@ -417,16 +425,29 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   };
 
   const onSubmit = async (values) => {
-    const normalizedRooms = roomCategories.map((r) => ({
-      ...(r.roomKey ? { roomKey: r.roomKey } : {}),
-      type: r.type,
-      name: r.name.trim(),
-      price: Number(r.price),
-      capacityAdults: Math.max(1, Number(r.capacityAdults) || 2),
-      capacityChildren: Math.max(0, Number(r.capacityChildren) || 0),
-      totalRooms: Math.max(0, Number(r.totalRooms ?? 1)),
-      isActive: r.isActive !== false,
-    }));
+    const isRoomsOnly = roomOrganizationMode === "rooms_only";
+    const normalizedRooms = roomCategories.map((r) => {
+      const cleanCategory = isRoomsOnly ? "" : String(r.categoryLabel || "").trim();
+      const derivedType = isRoomsOnly
+        ? "room"
+        : cleanCategory
+        ? cleanCategory
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "custom"
+        : r.type || "custom";
+      return {
+        ...(r.roomKey ? { roomKey: r.roomKey } : {}),
+        type: derivedType,
+        categoryLabel: cleanCategory,
+        name: r.name.trim(),
+        price: Number(r.price),
+        capacityAdults: Math.max(1, Number(r.capacityAdults) || 2),
+        capacityChildren: Math.max(0, Number(r.capacityChildren) || 0),
+        totalRooms: Math.max(0, Number(r.totalRooms ?? 1)),
+        isActive: r.isActive !== false,
+      };
+    });
 
     const invalidRoom = normalizedRooms.find(
       (r) => !r.name || !Number.isFinite(r.price) || r.price < 1
@@ -434,7 +455,9 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     if (normalizedRooms.length === 0 || invalidRoom) {
       setStep(2);
       toast.error(
-        "Please provide a valid name and price ($1+) for every room category"
+        isRoomsOnly
+          ? "Please provide a valid room name and price ($1+) for every room"
+          : "Please provide a valid name and price ($1+) for every room category"
       );
       return;
     }
@@ -443,7 +466,9 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     if (new Set(namesLower).size !== namesLower.length) {
       setStep(2);
       toast.error(
-        "Give each room category a distinct name (e.g. 'Deluxe Ocean View' & 'Deluxe Garden View')"
+        isRoomsOnly
+          ? "Give each room a distinct name (e.g. 'Room 101 – Lotus' & 'Room 102 – Orchid')"
+          : "Give each room category a distinct name (e.g. 'Deluxe Ocean View' & 'Deluxe Garden View')"
       );
       return;
     }
@@ -461,6 +486,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       image: values.image,
       images: [values.image, ...extraImages],
       price: Math.min(...normalizedRooms.map((r) => r.price)),
+      roomOrganizationMode,
       roomTypes: normalizedRooms,
       coordinates: finalCoords
         ? { lat: Number(finalCoords.lat), lng: Number(finalCoords.lng) }
@@ -823,9 +849,11 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
             </div>
           </div>
 
-          {/* STEP 3: Room Categories & Rates */}
+          {/* STEP 3: Room Categories / Named Rooms & Rates */}
           <div className={step === 2 ? "space-y-4" : "hidden"}>
             <RoomCategoriesEditor
+              roomOrganizationMode={roomOrganizationMode}
+              onModeChange={handleRoomModeChange}
               roomCategories={roomCategories}
               startingPrice={startingPrice}
               onAdd={addRoomCategory}

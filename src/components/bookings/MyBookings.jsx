@@ -34,12 +34,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useUser } from "@clerk/clerk-react";
 import { FaMapMarkerAlt, FaBed, FaWhatsapp } from "react-icons/fa";
-import { MdDateRange } from "react-icons/md";
 import {
   AlertTriangle,
+  ArrowRight,
   Building2,
+  Calendar,
   Clock,
   Eye,
+  Lock,
   Printer,
   RotateCcw,
   ShieldCheck,
@@ -57,6 +59,77 @@ const escapeHtml = (value) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+
+const formatShortDate = (value) => {
+  if (!value) return "—";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+};
+
+const getBookingStatusMeta = (booking) => {
+  const status = booking.status;
+  const paymentStatus = booking.paymentStatus;
+
+  if (["Canceled", "No_Show", "Expired"].includes(status)) {
+    return {
+      label: status === "No_Show" ? "No-Show" : status,
+      className:
+        "bg-red-50 text-red-700 border border-red-200 hover:bg-red-50",
+    };
+  }
+  if (status === "Completed") {
+    return {
+      label: "Completed",
+      className:
+        "bg-neutral-100 text-neutral-700 border border-neutral-200 hover:bg-neutral-100",
+    };
+  }
+  if (paymentStatus === "Resubmission_Required") {
+    return {
+      label: "Resubmit Slip (12h)",
+      className:
+        "bg-red-100 text-red-800 border border-red-200 hover:bg-red-100",
+    };
+  }
+  if (paymentStatus === "Proof_Submitted" && !booking.adminConfirmed) {
+    return {
+      label: "Slip Under Review",
+      className:
+        "bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-50",
+    };
+  }
+  if (
+    ["Pending_Payment", "Pending_Confirmation"].includes(status) &&
+    paymentStatus !== "Paid"
+  ) {
+    return {
+      label: "Awaiting Transfer",
+      className:
+        "bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-50",
+    };
+  }
+  if (["Confirmed", "Ongoing", "Checked_In"].includes(status)) {
+    return {
+      label:
+        status === "Checked_In"
+          ? "Checked In · Paid"
+          : "Confirmed · Paid",
+      className:
+        "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-50",
+    };
+  }
+  return {
+    label: String(status || "Pending").replace(/_/g, " "),
+    className:
+      "bg-neutral-100 text-neutral-700 border border-neutral-200 hover:bg-neutral-100",
+  };
+};
 
 const MyBookings = () => {
   const { user } = useUser();
@@ -299,23 +372,35 @@ const MyBookings = () => {
   return (
     <div className="space-y-8">
       {["Active", "Completed", "Canceled"].map((group) => (
-        <div key={group}>
-          <h3 className="text-xl font-bold mb-3">
-            {group === "Active"
-              ? "Upcoming & Pending Payment"
-              : group === "Canceled"
-              ? "Canceled & Expired"
-              : "Completed"}{" "}
-            Bookings ({categorizedBookings[group].length})
-          </h3>
+        <section key={group} className="space-y-3.5">
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-lg sm:text-xl font-bold text-neutral-950">
+              {group === "Active"
+                ? "Upcoming & Pending Payment"
+                : group === "Canceled"
+                ? "Canceled & Expired"
+                : "Completed"}{" "}
+              Bookings
+            </h3>
+            <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-200 tabular-nums">
+              {categorizedBookings[group].length}
+            </span>
+          </div>
+
           {categorizedBookings[group].length === 0 ? (
-            <Card className="rounded-2xl px-6 py-8 bg-gray-50/70 border-dashed text-center">
-              <p className="text-muted-foreground">
-                No {group.toLowerCase()} bookings yet.
+            <div className="rounded-2xl px-6 py-6 bg-neutral-50/80 border border-dashed border-neutral-200 text-center">
+              <p className="text-sm text-muted-foreground">
+                No{" "}
+                {group === "Active"
+                  ? "upcoming or pending"
+                  : group === "Canceled"
+                  ? "canceled or expired"
+                  : "completed"}{" "}
+                bookings yet.
               </p>
-            </Card>
+            </div>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-4">
               {categorizedBookings[group].map((booking) => {
                 const nights =
                   booking?.arrivalDate && booking?.departureDate
@@ -329,6 +414,9 @@ const MyBookings = () => {
                       )
                     : 1;
 
+                const isInactive = ["Canceled", "No_Show", "Expired"].includes(
+                  booking.status
+                );
                 const isUnpaidPending =
                   ["Pending_Payment", "Pending_Confirmation"].includes(
                     booking.status
@@ -352,10 +440,16 @@ const MyBookings = () => {
                   isPaidConfirmed &&
                   ["Confirmed", "Ongoing"].includes(booking.status) &&
                   daysUntilArrival >= freeCancelDays;
+                const isNonRefundableWindow =
+                  isPaidConfirmed &&
+                  ["Confirmed", "Ongoing"].includes(booking.status) &&
+                  !canSelfCancelPaid;
                 const canDeleteOldBooking =
                   ["Completed", "Canceled", "Expired", "No_Show"].includes(
                     booking.status
                   ) && booking.refundStatus !== "Refund_Pending";
+
+                const statusMeta = getBookingStatusMeta(booking);
 
                 const adminSupportWaUrl =
                   booking.whatsappOrderUrl ||
@@ -365,12 +459,25 @@ const MyBookings = () => {
                       )}`
                     : "");
 
+                const hasFooterActions =
+                  isUnpaidPending ||
+                  booking.adminConfirmed ||
+                  (adminSupportWaUrl && !isInactive) ||
+                  canSelfCancelPaid ||
+                  isNonRefundableWindow ||
+                  canDeleteOldBooking;
+
                 return (
                   <Card
                     key={booking._id}
-                    className="grid grid-cols-1 md:grid-cols-5 shadow-md rounded-2xl overflow-hidden bg-white hover:shadow-xl transition-shadow"
+                    className={`flex flex-col md:flex-row rounded-2xl overflow-hidden border transition-shadow ${
+                      isInactive
+                        ? "border-neutral-200/80 bg-white/95 shadow-2xs hover:shadow-sm"
+                        : "border-neutral-200 bg-white shadow-xs hover:shadow-md"
+                    }`}
                   >
-                    <div className="md:col-span-2 relative min-h-[200px]">
+                    {/* Proportional Cover Image */}
+                    <div className="relative h-44 md:h-auto md:w-56 lg:w-64 shrink-0 bg-neutral-100">
                       <img
                         src={booking?.hotelId?.image || "/assets/hero/hero.jpg"}
                         alt={booking?.hotelId?.name || "Hotel"}
@@ -378,19 +485,23 @@ const MyBookings = () => {
                           e.currentTarget.onerror = null;
                           e.currentTarget.src = "/assets/hero/hero.jpg";
                         }}
-                        className="w-full h-full object-cover"
+                        className={`w-full h-full object-cover ${
+                          isInactive ? "opacity-90" : ""
+                        }`}
                       />
                       {booking.bookingRef && (
-                        <span className="absolute top-3 left-3 bg-black/80 text-white text-xs font-mono px-2.5 py-1 rounded-md">
+                        <span className="absolute top-3 left-3 bg-neutral-950/85 backdrop-blur-xs text-white text-[11px] font-mono font-semibold px-2.5 py-1 rounded-md shadow-xs">
                           {booking.bookingRef}
                         </span>
                       )}
                     </div>
 
-                    <div className="md:col-span-3 p-6 flex flex-col justify-between space-y-4">
-                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <h4 className="text-2xl font-bold">
+                    {/* Structured Card Body */}
+                    <div className="flex-1 min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+                      {/* Row 1: Property Title + Price & Unified Status */}
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <h4 className="text-lg sm:text-xl font-bold text-neutral-950 leading-snug truncate">
                             {booking?.hotelId ? (
                               <Link
                                 to={`/hotels/${booking.hotelId._id}`}
@@ -402,299 +513,295 @@ const MyBookings = () => {
                               "StayLux Property"
                             )}
                           </h4>
-                          <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-                            <FaMapMarkerAlt />
-                            {booking?.hotelId?.location || "Destination"}
+                          <p className="text-xs text-neutral-500 flex items-center gap-1.5">
+                            <FaMapMarkerAlt className="shrink-0 text-neutral-400" />
+                            <span className="truncate">
+                              {booking?.hotelId?.location || "Destination"}
+                            </span>
                           </p>
-                          <p className="text-sm text-gray-600 flex items-center gap-1.5 capitalize">
-                            <FaBed /> {booking.roomsCount || 1} ×{" "}
-                            {booking.roomName || `${booking.roomType} Room`} •{" "}
-                            {booking.adults} Adults, {booking.children} Children
-                            ({nights} night{nights > 1 ? "s" : ""})
-                          </p>
-                          {isResubmissionRequired && (
-                            <div className="mt-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900 space-y-1">
-                              <p className="font-bold flex items-center gap-1.5">
-                                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
-                                Action Required: Resubmit Bank Slip Within {holdHours} Hours
-                              </p>
-                              {booking.paymentRejectionReason && (
-                                <p className="text-red-800">
-                                  <strong>Admin Note:</strong>{" "}
-                                  {booking.paymentRejectionReason}
-                                </p>
-                              )}
-                              {expiryInfo.formatted && (
-                                <p className="font-medium text-red-900 flex items-center gap-1">
-                                  <Clock className="h-3.5 w-3.5 shrink-0" />
-                                  Resubmit before: {expiryInfo.formatted}
-                                  {expiryInfo.remainingLabel
-                                    ? ` (${expiryInfo.remainingLabel})`
-                                    : ""}{" "}
-                                  — otherwise booking will be canceled.
-                                </p>
-                              )}
-                            </div>
-                          )}
-                          {isUnpaidPending &&
-                            !isResubmissionRequired &&
-                            booking.paymentExpiresAt && (
-                              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-flex items-center gap-1 mt-1 flex-wrap">
-                                <Clock className="h-3.5 w-3.5 shrink-0" />
-                                {isProofSubmitted
-                                  ? `Proof submitted (${
-                                      booking.paymentReference || "Slip Uploaded"
-                                    }) — awaiting Admin verification (wrong slip? click Replace Slip below)`
-                                  : `Bank transfer hold expires: ${
-                                      expiryInfo.formatted
-                                    }${
-                                      expiryInfo.remainingLabel
-                                        ? ` (${expiryInfo.remainingLabel})`
-                                        : ""
-                                    }`}
-                              </p>
-                            )}
-                          {["Canceled", "Expired"].includes(booking.status) &&
-                            booking.cancellationReason && (
-                              <p className="text-xs text-red-700 bg-red-50/70 border border-red-200 rounded-lg px-2.5 py-1 inline-block mt-1">
-                                {booking.cancellationReason}
-                              </p>
-                            )}
-                          {booking.refundStatus === "Refund_Pending" && (
-                            <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 inline-block mt-1">
-                              Full bank refund ({formatPrice(booking.refundAmount)}) queued for Admin transfer (3–5 business days).
-                            </p>
-                          )}
-                          {booking.refundStatus === "Refunded" && (
-                            <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 inline-block mt-1">
-                              Refund completed ({formatPrice(booking.refundAmount)}) • Ref: {booking.refundReference}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="text-sm bg-gray-50 border rounded-xl px-3.5 py-2.5 space-y-1 shrink-0">
-                          <p className="flex items-center gap-1.5 font-medium">
-                            <MdDateRange /> Check-In:{" "}
-                            {new Date(booking.arrivalDate).toLocaleDateString()}
-                          </p>
-                          <p className="flex items-center gap-1.5 font-medium">
-                            <MdDateRange /> Check-Out:{" "}
-                            {new Date(booking.departureDate).toLocaleDateString()}
+                          <p className="text-xs text-neutral-600 flex items-center gap-1.5 capitalize">
+                            <FaBed className="shrink-0 text-neutral-400" />
+                            <span>
+                              {booking.roomsCount || 1} ×{" "}
+                              {booking.roomName || `${booking.roomType} Room`} ·{" "}
+                              {booking.adults} Adult
+                              {booking.adults !== 1 ? "s" : ""}
+                              {booking.children > 0
+                                ? `, ${booking.children} Child${
+                                    booking.children !== 1 ? "ren" : ""
+                                  }`
+                                : ""}
+                            </span>
                           </p>
                         </div>
-                      </div>
 
-                      <div className="pt-3 border-t flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xl font-bold">
+                        <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 shrink-0">
+                          <span className="text-lg sm:text-xl font-bold text-neutral-950 tabular-nums leading-none">
                             {formatPrice(booking.finalAmount ?? booking.payment)}
                           </span>
                           <Badge
-                            className={
-                              ["Ongoing", "Confirmed", "Checked_In"].includes(
-                                booking.status
-                              )
-                                ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
-                                : [
-                                    "Pending_Payment",
-                                    "Pending_Confirmation",
-                                  ].includes(booking.status)
-                                ? "bg-amber-100 text-amber-800 hover:bg-amber-100"
-                                : ["Canceled", "No_Show", "Expired"].includes(
-                                    booking.status
-                                  )
-                                ? "bg-red-100 text-red-800 hover:bg-red-100"
-                                : "bg-gray-100 text-gray-800 hover:bg-gray-100"
-                            }
+                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${statusMeta.className}`}
                           >
-                            {booking.status.replace(/_/g, " ")}
+                            {statusMeta.label}
                           </Badge>
-                          {booking.paymentStatus && (
-                            <Badge variant="outline" className="text-xs">
-                              {booking.paymentStatus.replace(/_/g, " ")}
-                            </Badge>
-                          )}
-                          {!["Canceled", "No_Show", "Expired"].includes(
-                            booking.status
-                          ) && (
-                            <Badge
-                              variant="outline"
-                              className={
-                                booking.adminConfirmed
-                                  ? "text-xs border-emerald-300 bg-emerald-50 text-emerald-800 gap-1"
-                                  : "text-xs border-amber-300 bg-amber-50 text-amber-800 gap-1"
-                              }
-                            >
-                              {booking.adminConfirmed ? (
-                                <>
-                                  <ShieldCheck className="h-3 w-3" />
-                                  Admin Confirmed · Points Credited
-                                </>
-                              ) : (
-                                <>
-                                  <Clock className="h-3 w-3" />
-                                  Awaiting Admin Confirmation
-                                </>
-                              )}
-                            </Badge>
-                          )}
+                        </div>
+                      </div>
+
+                      {/* Row 2: Compact Stay Dates & Verification Strip */}
+                      <div className="rounded-xl bg-neutral-50/90 border border-neutral-200/75 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center flex-wrap gap-2 text-neutral-800 font-medium">
+                          <Calendar className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                          <span className="tabular-nums">
+                            {formatShortDate(booking.arrivalDate)}
+                          </span>
+                          <ArrowRight className="h-3 w-3 text-neutral-400 shrink-0" />
+                          <span className="tabular-nums">
+                            {formatShortDate(booking.departureDate)}
+                          </span>
+                          <span className="text-neutral-400">·</span>
+                          <span className="text-neutral-600">
+                            {nights} night{nights > 1 ? "s" : ""}
+                          </span>
                         </div>
 
-                        <div className="flex items-center flex-wrap gap-2">
-                          {isUnpaidPending && (
-                            <Button
-                              size="sm"
-                              onClick={() => handleOpenProofModal(booking)}
-                              className={
-                                isResubmissionRequired
-                                  ? "bg-red-600 hover:bg-red-700 text-white font-semibold gap-1.5"
+                        {booking.adminConfirmed && !isInactive && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                            Admin Verified · Points Credited
+                          </span>
+                        )}
+
+                        {isUnpaidPending &&
+                          !isResubmissionRequired &&
+                          booking.paymentExpiresAt && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800">
+                              <Clock className="h-3.5 w-3.5 shrink-0" />
+                              {isProofSubmitted
+                                ? `Slip submitted (${
+                                    booking.paymentReference || "Uploaded"
+                                  }) · Awaiting Admin`
+                                : `Hold expires ${expiryInfo.formatted}${
+                                    expiryInfo.remainingLabel
+                                      ? ` (${expiryInfo.remainingLabel})`
+                                      : ""
+                                  }`}
+                            </span>
+                          )}
+                      </div>
+
+                      {/* Conditional Alerts (Resubmission / Cancellation Reason / Refund) */}
+                      {isResubmissionRequired && (
+                        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900 space-y-1">
+                          <p className="font-bold flex items-center gap-1.5">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                            Action Required: Resubmit Bank Slip Within {holdHours}{" "}
+                            Hours
+                          </p>
+                          {booking.paymentRejectionReason && (
+                            <p className="text-red-800">
+                              <strong>Admin Note:</strong>{" "}
+                              {booking.paymentRejectionReason}
+                            </p>
+                          )}
+                          {expiryInfo.formatted && (
+                            <p className="font-medium text-red-900 flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5 shrink-0" />
+                              Resubmit before {expiryInfo.formatted}
+                              {expiryInfo.remainingLabel
+                                ? ` (${expiryInfo.remainingLabel})`
+                                : ""}{" "}
+                              or booking will be canceled.
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {isInactive && booking.cancellationReason && (
+                        <p className="text-xs text-red-700/90 bg-red-50/70 border border-red-100 rounded-lg px-3 py-1.5">
+                          {booking.cancellationReason}
+                        </p>
+                      )}
+
+                      {booking.refundStatus === "Refund_Pending" && (
+                        <p className="text-xs text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-3 py-1.5">
+                          Full bank refund ({formatPrice(booking.refundAmount)})
+                          queued for StayLux Admin transfer (3–5 business days).
+                        </p>
+                      )}
+
+                      {booking.refundStatus === "Refunded" && (
+                        <p className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
+                          Refund completed ({formatPrice(booking.refundAmount)})
+                          {booking.refundReference
+                            ? ` · Ref: ${booking.refundReference}`
+                            : ""}
+                        </p>
+                      )}
+
+                      {/* Row 3: Clean Action Bar */}
+                      {hasFooterActions && (
+                        <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="min-w-0">
+                            {isNonRefundableWindow && (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] text-neutral-500">
+                                <Lock className="h-3 w-3 shrink-0" />
+                                Non-refundable within {freeCancelDays} days of
+                                check-in
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center flex-wrap gap-2 ml-auto">
+                            {isUnpaidPending && (
+                              <Button
+                                size="sm"
+                                onClick={() => handleOpenProofModal(booking)}
+                                className={`h-8 px-3 text-xs rounded-lg font-semibold gap-1.5 ${
+                                  isResubmissionRequired
+                                    ? "bg-red-600 hover:bg-red-700 text-white"
+                                    : isProofSubmitted
+                                    ? "bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300"
+                                    : "bg-amber-500 hover:bg-amber-400 text-neutral-950"
+                                }`}
+                              >
+                                {isResubmissionRequired || isProofSubmitted ? (
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Building2 className="h-3.5 w-3.5" />
+                                )}
+                                {isResubmissionRequired
+                                  ? "Resubmit Bank Slip"
                                   : isProofSubmitted
-                                  ? "bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-semibold gap-1.5"
-                                  : "bg-amber-500 hover:bg-amber-400 text-neutral-950 font-semibold gap-1.5"
-                              }
-                            >
-                              {isResubmissionRequired || isProofSubmitted ? (
-                                <RotateCcw className="h-3.5 w-3.5" />
-                              ) : (
-                                <Building2 className="h-3.5 w-3.5" />
+                                  ? "Replace Slip"
+                                  : "Upload Bank Slip"}
+                              </Button>
+                            )}
+
+                            {booking.adminConfirmed &&
+                              booking.paymentProofImage && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setViewSlipBooking(booking)}
+                                  className="h-8 px-3 text-xs rounded-lg gap-1.5"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  My Slip
+                                </Button>
                               )}
-                              {isResubmissionRequired
-                                ? "Resubmit Bank Slip"
-                                : isProofSubmitted
-                                ? "Replace / Resubmit Slip"
-                                : "Upload Bank Slip"}
-                            </Button>
-                          )}
 
-                          {booking.adminConfirmed && booking.paymentProofImage && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setViewSlipBooking(booking)}
-                              className="gap-1.5"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              My Slip
-                            </Button>
-                          )}
+                            {booking.adminConfirmed && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handlePrintVoucher(booking)}
+                                className="h-8 px-3 text-xs rounded-lg gap-1.5"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                                Voucher
+                              </Button>
+                            )}
 
-                          {booking.adminConfirmed && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handlePrintVoucher(booking)}
-                              className="gap-1.5"
-                            >
-                              <Printer className="h-3.5 w-3.5" />
-                              Voucher
-                            </Button>
-                          )}
-
-                          {adminSupportWaUrl &&
-                            !["Canceled", "Expired"].includes(booking.status) && (
+                            {adminSupportWaUrl && !isInactive && (
                               <Button
                                 size="sm"
                                 asChild
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                                className="h-8 px-3 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                               >
                                 <a
                                   href={adminSupportWaUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                 >
-                                  <FaWhatsapp className="h-4 w-4" />
+                                  <FaWhatsapp className="h-3.5 w-3.5" />
                                   StayLux Admin
                                 </a>
                               </Button>
                             )}
 
-                          {booking?.hotelId?._id &&
-                            booking.adminConfirmed &&
-                            !["Canceled", "No_Show", "Expired"].includes(
-                              booking.status
-                            ) && (
-                              <Button size="sm" variant="secondary" asChild>
-                                <Link
-                                  to={`/hotels/${booking.hotelId._id}#reviews`}
-                                  className="gap-1"
+                            {booking?.hotelId?._id &&
+                              booking.adminConfirmed &&
+                              !isInactive && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  asChild
+                                  className="h-8 px-3 text-xs rounded-lg"
                                 >
-                                  <Star className="h-3.5 w-3.5" />
-                                  Review
-                                </Link>
+                                  <Link
+                                    to={`/hotels/${booking.hotelId._id}#reviews`}
+                                    className="gap-1.5"
+                                  >
+                                    <Star className="h-3.5 w-3.5" />
+                                    Review
+                                  </Link>
+                                </Button>
+                              )}
+
+                            {(isUnpaidPending || canSelfCancelPaid) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={isCanceling}
+                                onClick={() => setCancelTarget(booking)}
+                                className="h-8 px-3 text-xs rounded-lg text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                              >
+                                {isPaidConfirmed ? "Cancel & Refund" : "Cancel"}
                               </Button>
                             )}
 
-                          {(isUnpaidPending || canSelfCancelPaid) && (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              disabled={isCanceling}
-                              onClick={() => setCancelTarget(booking)}
-                            >
-                              {isPaidConfirmed ? "Cancel & Refund" : "Cancel"}
-                            </Button>
-                          )}
-
-                          {isPaidConfirmed &&
-                            ["Confirmed", "Ongoing"].includes(booking.status) &&
-                            !canSelfCancelPaid && (
-                              <span className="text-[11px] font-medium text-neutral-600 bg-neutral-100 border border-neutral-200 px-2.5 py-1 rounded-md">
-                                Cannot cancel (&lt;{freeCancelDays}d before
-                                check-in · non-refundable)
-                              </span>
-                            )}
-
-                          {canDeleteOldBooking && (
-                            <AlertDialog>
-                              <AlertDialogTrigger asChild>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={isDeletingOld}
-                                  className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 gap-1"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Delete
-                                </Button>
-                              </AlertDialogTrigger>
-                              <AlertDialogContent>
-                                <AlertDialogHeader>
-                                  <AlertDialogTitle>
-                                    Delete Old Booking {booking.bookingRef}?
-                                  </AlertDialogTitle>
-                                  <AlertDialogDescription>
-                                    This will permanently remove{" "}
-                                    <strong>
-                                      {booking.hotelId?.name ||
-                                        "this reservation"}
-                                    </strong>{" "}
-                                    ({booking.status.replace(/_/g, " ")}) from
-                                    your My Bookings history.
-                                  </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                  <AlertDialogCancel>Keep</AlertDialogCancel>
-                                  <AlertDialogAction
-                                    onClick={() =>
-                                      handleDeleteOldBooking(booking)
-                                    }
-                                    className="bg-red-600 hover:bg-red-700 text-white"
+                            {canDeleteOldBooking && (
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isDeletingOld}
+                                    className="h-8 px-3 text-xs rounded-lg text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 gap-1.5"
                                   >
-                                    Delete Booking
-                                  </AlertDialogAction>
-                                </AlertDialogFooter>
-                              </AlertDialogContent>
-                            </AlertDialog>
-                          )}
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Delete
+                                  </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>
+                                      Delete Old Booking {booking.bookingRef}?
+                                    </AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                      This will permanently remove{" "}
+                                      <strong>
+                                        {booking.hotelId?.name ||
+                                          "this reservation"}
+                                      </strong>{" "}
+                                      ({booking.status.replace(/_/g, " ")}) from
+                                      your My Bookings history.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Keep</AlertDialogCancel>
+                                    <AlertDialogAction
+                                      onClick={() =>
+                                        handleDeleteOldBooking(booking)
+                                      }
+                                      className="bg-red-600 hover:bg-red-700 text-white"
+                                    >
+                                      Delete Booking
+                                    </AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   </Card>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
       ))}
 
       {/* Bank Transfer Details & Proof Upload / Resubmission Modal */}

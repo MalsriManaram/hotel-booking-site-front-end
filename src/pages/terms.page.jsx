@@ -2,17 +2,40 @@ import { Link } from "react-router";
 import { Building2, Clock, FileText, RefreshCw, Scale } from "lucide-react";
 import { useGetPublicBankDetailsQuery } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function TermsPage() {
-  const { data } = useGetPublicBankDetailsQuery();
-  const holdHours = data?.paymentHoldHours ?? 12;
-  const freeCancelDays = data?.freeCancellationDays ?? 7;
-  const payoutGraceDays = data?.payoutGraceDays ?? 3;
+  const { data, isLoading } = useGetPublicBankDetailsQuery();
+  const holdHours = data?.paymentHoldHours ?? null;
+  const freeCancelDays = data?.freeCancellationDays ?? null;
+  const payoutGraceDays = data?.payoutGraceDays ?? null;
   const payoutRuleText =
     data?.payoutReleaseRule === "after_checkin"
       ? "1 day after guest check-in"
-      : `${Math.max(0, freeCancelDays - 1)} days before arrival (immediately after the guest's ${freeCancelDays}-day free cancellation window closes)`;
-  const supportEmail = data?.adminSupportEmail || "support@staylux.com";
+      : data?.payoutReleaseRule === "within_24h"
+      ? `every ${data?.payoutCycleHours ?? 24} hours after guest payment verification`
+      : freeCancelDays != null
+      ? `${Math.max(0, freeCancelDays - 1)} days before arrival (immediately after the guest's ${freeCancelDays}-day free cancellation window closes)`
+      : "per StayLux payout schedule";
+  const supportEmail = data?.adminSupportEmail || null;
+
+  if (isLoading) {
+    return (
+      <main className="min-h-screen pb-16">
+        <section className="bg-neutral-950 text-white py-14 px-4 md:px-8 border-b border-amber-500/20">
+          <div className="max-w-4xl mx-auto space-y-3">
+            <Skeleton className="h-4 w-48 bg-neutral-800" />
+            <Skeleton className="h-10 w-80 bg-neutral-800" />
+            <Skeleton className="h-4 w-full max-w-xl bg-neutral-800" />
+          </div>
+        </section>
+        <div className="max-w-4xl mx-auto px-4 md:px-8 pt-10 space-y-4">
+          <Skeleton className="h-72 w-full rounded-2xl" />
+          <Skeleton className="h-72 w-full rounded-2xl" />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen pb-16">
@@ -184,18 +207,20 @@ export default function TermsPage() {
               </p>
             </section>
 
-            <section className="space-y-2 pt-2 border-t">
-              <p className="text-xs text-neutral-500">
-                Questions about these Terms? Contact StayLux Admin at{" "}
-                <a
-                  href={`mailto:${supportEmail}`}
-                  className="underline text-neutral-800 font-medium"
-                >
-                  {supportEmail}
-                </a>
-                .
-              </p>
-            </section>
+            {supportEmail && (
+              <section className="space-y-2 pt-2 border-t">
+                <p className="text-xs text-neutral-500">
+                  Questions about these Terms? Contact StayLux Admin at{" "}
+                  <a
+                    href={`mailto:${supportEmail}`}
+                    className="underline text-neutral-800 font-medium"
+                  >
+                    {supportEmail}
+                  </a>
+                  .
+                </p>
+              </section>
+            )}
           </CardContent>
         </Card>
       </div>

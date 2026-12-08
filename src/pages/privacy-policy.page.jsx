@@ -2,11 +2,12 @@ import { Link } from "react-router";
 import { ShieldCheck, Lock, Trash2, Mail } from "lucide-react";
 import { useGetPublicBankDetailsQuery } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function PrivacyPolicyPage() {
-  const { data } = useGetPublicBankDetailsQuery();
-  const supportEmail = data?.adminSupportEmail || "support@staylux.com";
-  const holdHours = data?.paymentHoldHours ?? 12;
+  const { data, isLoading } = useGetPublicBankDetailsQuery();
+  const supportEmail = data?.adminSupportEmail || null;
+  const holdHours = data?.paymentHoldHours ?? null;
 
   return (
     <main className="min-h-screen pb-16">
@@ -90,7 +91,8 @@ export default function PrivacyPolicyPage() {
                 3. Bank Slip &amp; Payment Verification Retention
               </h2>
               <p>
-                Bank transfer proofs submitted within the {holdHours}-hour hold
+                Bank transfer proofs submitted within the{" "}
+                {holdHours != null ? `${holdHours}-hour` : "designated"} hold
                 window are accessible solely to authorized StayLux
                 Administrators to verify your deposit. StayLux never stores
                 credit or debit card numbers.
@@ -151,14 +153,22 @@ export default function PrivacyPolicyPage() {
               </h2>
               <p>
                 For privacy questions, data access requests, or manual account
-                assistance, contact StayLux Admin at{" "}
-                <a
-                  href={`mailto:${supportEmail}`}
-                  className="underline font-semibold text-neutral-950"
-                >
-                  {supportEmail}
-                </a>{" "}
-                or review our{" "}
+                assistance,{" "}
+                {isLoading ? (
+                  <Skeleton className="inline-block h-4 w-40 align-middle" />
+                ) : supportEmail ? (
+                  <>
+                    contact StayLux Admin at{" "}
+                    <a
+                      href={`mailto:${supportEmail}`}
+                      className="underline font-semibold text-neutral-950"
+                    >
+                      {supportEmail}
+                    </a>{" "}
+                    or{" "}
+                  </>
+                ) : null}
+                review our{" "}
                 <Link
                   to="/terms"
                   className="underline font-semibold text-neutral-950"

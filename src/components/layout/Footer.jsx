@@ -9,11 +9,13 @@ import { Link } from "react-router";
 import { useUser } from "@clerk/clerk-react";
 import { useGetSiteContentQuery } from "@/lib/api";
 import { mergeContactContent } from "@/lib/defaultSiteContent";
+import { Skeleton } from "@/components/ui/skeleton";
 import logo from "/assets/hero/logo.png";
 
 const Footer = () => {
   const { user } = useUser();
-  const { data: siteContent } = useGetSiteContentQuery();
+  const { data: siteContent, isLoading: loadingSiteContent } =
+    useGetSiteContentQuery();
   const contact = mergeContactContent(siteContent?.contact);
 
   const role = user?.publicMetadata?.role;
@@ -66,10 +68,10 @@ const Footer = () => {
     );
   }
 
-  const email = contact.email || "support@staylux.com";
-  const phone = contact.phone || "";
-  const whatsappDigits = (contact.whatsappNumber || "").replace(/[^0-9]/g, "");
-  const socials = contact.socials || {};
+  const email = contact?.email || null;
+  const phone = contact?.phone || null;
+  const whatsappDigits = (contact?.whatsappNumber || "").replace(/[^0-9]/g, "");
+  const socials = contact?.socials || null;
 
   return (
     <footer className="bg-neutral-950 text-white pt-12 pb-20 md:pb-12 border-t border-white/10">
@@ -162,66 +164,81 @@ const Footer = () => {
             <h2 className="text-sm uppercase tracking-wider font-bold text-amber-400">
               Reservations Desk
             </h2>
-            <p className="text-sm text-neutral-400">{email}</p>
-            {phone && <p className="text-sm text-neutral-400">{phone}</p>}
-            {whatsappDigits.length >= 7 && (
-              <a
-                href={`https://wa.me/${whatsappDigits}?text=Hello%20StayLux!%20I%20would%20like%20assistance%20with%20a%20hotel%20reservation.`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg transition-colors"
-              >
-                <FaWhatsapp className="h-4 w-4" />
-                Chat on WhatsApp
-              </a>
-            )}
+            {loadingSiteContent ? (
+              <div className="space-y-2 flex flex-col items-center sm:items-start">
+                <Skeleton className="h-4 w-44 bg-neutral-800" />
+                <Skeleton className="h-4 w-32 bg-neutral-800" />
+              </div>
+            ) : (
+              <>
+                {email && <p className="text-sm text-neutral-400">{email}</p>}
+                {phone && <p className="text-sm text-neutral-400">{phone}</p>}
+                {whatsappDigits.length >= 7 && (
+                  <a
+                    href={`https://wa.me/${whatsappDigits}?text=Hello%20StayLux!%20I%20would%20like%20assistance%20with%20a%20hotel%20reservation.`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg transition-colors"
+                  >
+                    <FaWhatsapp className="h-4 w-4" />
+                    Chat on WhatsApp
+                  </a>
+                )}
 
-            <div className="flex justify-center sm:justify-start space-x-4 pt-2">
-              {socials.facebook !== "" && (
-                <a
-                  href={socials.facebook || "https://facebook.com"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Facebook"
-                  className="text-neutral-400 hover:text-white text-lg"
-                >
-                  <FaFacebookF />
-                </a>
-              )}
-              {socials.twitter !== "" && (
-                <a
-                  href={socials.twitter || "https://twitter.com"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Twitter"
-                  className="text-neutral-400 hover:text-white text-lg"
-                >
-                  <FaTwitter />
-                </a>
-              )}
-              {socials.instagram !== "" && (
-                <a
-                  href={socials.instagram || "https://instagram.com"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Instagram"
-                  className="text-neutral-400 hover:text-white text-lg"
-                >
-                  <FaInstagram />
-                </a>
-              )}
-              {socials.linkedin !== "" && (
-                <a
-                  href={socials.linkedin || "https://linkedin.com"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="LinkedIn"
-                  className="text-neutral-400 hover:text-white text-lg"
-                >
-                  <FaLinkedinIn />
-                </a>
-              )}
-            </div>
+                {socials &&
+                  (socials.facebook ||
+                    socials.twitter ||
+                    socials.instagram ||
+                    socials.linkedin) && (
+                    <div className="flex justify-center sm:justify-start space-x-4 pt-2">
+                      {socials.facebook && (
+                        <a
+                          href={socials.facebook}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Facebook"
+                          className="text-neutral-400 hover:text-white text-lg"
+                        >
+                          <FaFacebookF />
+                        </a>
+                      )}
+                      {socials.twitter && (
+                        <a
+                          href={socials.twitter}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Twitter"
+                          className="text-neutral-400 hover:text-white text-lg"
+                        >
+                          <FaTwitter />
+                        </a>
+                      )}
+                      {socials.instagram && (
+                        <a
+                          href={socials.instagram}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Instagram"
+                          className="text-neutral-400 hover:text-white text-lg"
+                        >
+                          <FaInstagram />
+                        </a>
+                      )}
+                      {socials.linkedin && (
+                        <a
+                          href={socials.linkedin}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="LinkedIn"
+                          className="text-neutral-400 hover:text-white text-lg"
+                        >
+                          <FaLinkedinIn />
+                        </a>
+                      )}
+                    </div>
+                  )}
+              </>
+            )}
           </div>
         </div>
 

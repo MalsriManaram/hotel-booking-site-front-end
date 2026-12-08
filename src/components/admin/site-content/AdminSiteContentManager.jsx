@@ -10,7 +10,6 @@ import {
   mergeAboutContent,
   mergeContactContent,
 } from "@/lib/defaultSiteContent";
-import { BASE_CURRENCIES } from "@/lib/features/currencySlice";
 import { compressImageFile } from "@/lib/imageUtils";
 import { FormCardSkeleton } from "@/components/common/skeletons";
 import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
@@ -29,31 +28,60 @@ export default function AdminSiteContentManager() {
 
   const [section, setSection] = useState("about");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const [about, setAbout] = useState(() => mergeAboutContent());
-  const [contact, setContact] = useState(() => mergeContactContent());
-  const [exchangeRates, setExchangeRates] = useState(() =>
-    Object.values(BASE_CURRENCIES).map((c) => ({ ...c }))
-  );
+  const [about, setAbout] = useState(null);
+  const [contact, setContact] = useState(null);
+  const [exchangeRates, setExchangeRates] = useState([]);
 
   useEffect(() => {
     if (!data) return;
-    const mergedAbout = mergeAboutContent(data.about);
-    const mergedContact = mergeContactContent(data.contact);
+    const mergedAbout = mergeAboutContent(data.about) || {
+      eyebrow: "",
+      headline: "",
+      subtitle: "",
+      heroImage: "",
+      heroBannerTitle: "",
+      missionTitle: "",
+      missionText: "",
+      valuesHeading: "",
+      values: [],
+      teamHeading: "",
+      teamImage: "",
+      teamDescription: "",
+      globalReachHeading: "",
+      highlights: [],
+    };
+    const mergedContact = mergeContactContent(data.contact) || {
+      eyebrow: "",
+      headline: "",
+      subtitle: "",
+      supportTitle: "",
+      supportSubtitle: "",
+      email: "",
+      phone: "",
+      whatsappNumber: "",
+      address: "",
+      mapLocation: "",
+      mapTitle: "",
+      responseTimeNote: "",
+      calloutTitle: "",
+      calloutDescription: "",
+      socials: { facebook: "", twitter: "", instagram: "", linkedin: "" },
+    };
     setAbout({
       ...mergedAbout,
-      values: mergedAbout.values.map((v) => ({ ...v })),
-      highlights: mergedAbout.highlights.map((h) => ({ ...h })),
+      values: (mergedAbout.values || []).map((v) => ({ ...v })),
+      highlights: (mergedAbout.highlights || []).map((h) => ({ ...h })),
     });
     setContact({
       ...mergedContact,
-      socials: { ...mergedContact.socials },
+      socials: { ...(mergedContact.socials || {}) },
     });
-    if (Array.isArray(data.exchangeRates) && data.exchangeRates.length > 0) {
+    if (Array.isArray(data.exchangeRates)) {
       setExchangeRates(data.exchangeRates.map((r) => ({ ...r })));
     }
   }, [data]);
 
-  if (isLoading) {
+  if (isLoading || (!isError && (!about || !contact))) {
     return <FormCardSkeleton fields={6} />;
   }
 
@@ -173,20 +201,24 @@ export default function AdminSiteContentManager() {
       </div>
 
       {section === "about" ? (
-        <AboutUsContentForm
-          about={about}
-          setAbout={setAbout}
-          onImageUpload={handleImageUpload}
-          onSubmit={handleSaveAbout}
-          isSaving={isSaving}
-        />
+        about ? (
+          <AboutUsContentForm
+            about={about}
+            setAbout={setAbout}
+            onImageUpload={handleImageUpload}
+            onSubmit={handleSaveAbout}
+            isSaving={isSaving}
+          />
+        ) : null
       ) : section === "contact" ? (
-        <ContactUsContentForm
-          contact={contact}
-          setContact={setContact}
-          onSubmit={handleSaveContact}
-          isSaving={isSaving}
-        />
+        contact ? (
+          <ContactUsContentForm
+            contact={contact}
+            setContact={setContact}
+            onSubmit={handleSaveContact}
+            isSaving={isSaving}
+          />
+        ) : null
       ) : (
         <form onSubmit={handleSaveCurrencies} className="space-y-4">
           <Card className="rounded-2xl">

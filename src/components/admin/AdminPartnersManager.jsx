@@ -7,6 +7,7 @@ import {
   KeyRound,
   Plus,
   ShieldBan,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import {
@@ -14,6 +15,7 @@ import {
   useCreatePartnerManuallyAdminMutation,
   useReviewPartnerApplicationMutation,
   useRevokePartnerAccessMutation,
+  useDeletePartnerApplicationAdminMutation,
 } from "@/lib/api";
 import {
   FilamentBadge,
@@ -29,6 +31,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 const EMPTY_MANUAL_FORM = {
   businessName: "",
@@ -57,6 +70,20 @@ export default function AdminPartnersManager() {
     useReviewPartnerApplicationMutation();
   const [revokeAccess, { isLoading: isRevoking }] =
     useRevokePartnerAccessMutation();
+  const [deletePartnerApp, { isLoading: isDeletingApp }] =
+    useDeletePartnerApplicationAdminMutation();
+
+  const handleDeleteApplication = async (app) => {
+    try {
+      const res = await deletePartnerApp(app._id).unwrap();
+      toast.success(
+        res?.message ||
+          `Deleted partner application for ${app.businessName || app.applicantName}`
+      );
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to delete partner application");
+    }
+  };
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [partnerActionModal, setPartnerActionModal] = useState(null);
@@ -300,6 +327,46 @@ export default function AdminPartnersManager() {
                       <ShieldBan className="h-3 w-3" />
                       Revoke
                     </Button>
+                  )}
+                  {app.status !== "approved" && (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={isDeletingApp}
+                          className="h-7 w-7 p-0 rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
+                          title="Delete partner application record"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Delete Partner Application?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Permanently delete the{" "}
+                            <strong>{app.status || "pending"}</strong>{" "}
+                            application for{" "}
+                            <strong>
+                              {app.businessName || app.applicantName}
+                            </strong>
+                            ? This cannot be undone.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleDeleteApplication(app)}
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                          >
+                            Delete Record
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   )}
                 </div>
               </td>

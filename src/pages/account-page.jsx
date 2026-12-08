@@ -49,11 +49,13 @@ const AccountPage = () => {
     useGetWishlistQuery(undefined, {
       skip: !user?.id,
     });
-  const { data: bookingData } = useGetBookingsbyUserIdQuery(user?.id, {
-    skip: !user?.id,
-  });
+  const { data: bookingData, isLoading: loadingBookings } =
+    useGetBookingsbyUserIdQuery(user?.id, {
+      skip: !user?.id,
+    });
   const { data: offersData, isLoading: loadingOffers } = useGetOffersQuery();
-  const { data: siteContent } = useGetSiteContentQuery();
+  const { data: siteContent, isLoading: loadingSiteContent } =
+    useGetSiteContentQuery();
 
   if (!isLoaded) {
     return <AccountProfileSkeleton />;
@@ -133,9 +135,13 @@ const AccountPage = () => {
               <p className="text-muted-foreground text-sm md:text-base">
                 {user?.emailAddresses?.[0]?.emailAddress}
               </p>
-              <Badge className={`mt-2 px-3 py-1 ${loyaltyTier.color}`}>
-                {loyaltyTier.name} • {loyaltyPoints.toLocaleString()} pts
-              </Badge>
+              {loadingBookings || loadingSiteContent ? (
+                <Skeleton className="mt-2 h-6 w-40 rounded-full" />
+              ) : (
+                <Badge className={`mt-2 px-3 py-1 ${loyaltyTier.color}`}>
+                  {loyaltyTier.name} • {loyaltyPoints.toLocaleString()} pts
+                </Badge>
+              )}
             </div>
 
             <DialogContent className="bg-transparent shadow-none border-none p-0 w-fit h-fit text-white">

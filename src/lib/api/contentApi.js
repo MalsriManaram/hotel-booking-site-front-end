@@ -19,6 +19,13 @@ export const contentApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Reviews"],
     }),
+    deleteReviewReply: builder.mutation({
+      query: (id) => ({
+        url: `reviews/${id}/reply`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Reviews"],
+    }),
     upsertReview: builder.mutation({
       query: (body) => ({
         url: "reviews",
@@ -75,6 +82,13 @@ export const contentApi = baseApi.injectEndpoints({
         url: `contacts/${id}/status`,
         method: "PATCH",
         body: { status },
+      }),
+      invalidatesTags: ["Contacts", "AdminStats"],
+    }),
+    deleteContact: builder.mutation({
+      query: (id) => ({
+        url: `contacts/${id}`,
+        method: "DELETE",
       }),
       invalidatesTags: ["Contacts", "AdminStats"],
     }),
@@ -172,6 +186,7 @@ export const {
   useGetReviewsByHotelQuery,
   useGetPartnerReviewsQuery,
   useReplyToReviewMutation,
+  useDeleteReviewReplyMutation,
   useUpsertReviewMutation,
   useDeleteReviewMutation,
   useGetWishlistQuery,
@@ -179,6 +194,7 @@ export const {
   useCreateContactMutation,
   useGetAllContactsQuery,
   useUpdateContactStatusMutation,
+  useDeleteContactMutation,
   useGetFaqsQuery,
   useGetAdminFaqsQuery,
   useCreateFaqMutation,

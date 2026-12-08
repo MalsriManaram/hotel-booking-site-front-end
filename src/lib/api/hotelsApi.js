@@ -23,6 +23,20 @@ export const hotelsApi = baseApi.injectEndpoints({
         "PartnerHotels",
       ],
     }),
+    reviewHotelRoomChangesAdmin: builder.mutation({
+      query: ({ id, decision, rejectionReason }) => ({
+        url: `hotels/${id}/room-changes/review`,
+        method: "PATCH",
+        body: { decision, rejectionReason },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        "Hotels",
+        { type: "Hotel", id },
+        { type: "Availability", id },
+        "AdminStats",
+        "PartnerHotels",
+      ],
+    }),
     getPartnerHotels: builder.query({
       query: () => "hotels/partner/my-hotels",
       providesTags: ["PartnerHotels"],
@@ -161,6 +175,20 @@ export const hotelsApi = baseApi.injectEndpoints({
         { type: "Availability", id },
       ],
     }),
+    submitPartnerRoomChanges: builder.mutation({
+      query: ({ id, roomOrganizationMode, roomTypes, note }) => ({
+        url: `hotels/partner/${id}/room-changes`,
+        method: "POST",
+        body: { roomOrganizationMode, roomTypes, note },
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        "PartnerHotels",
+        "Hotels",
+        "AdminStats",
+        { type: "Hotel", id },
+        { type: "Availability", id },
+      ],
+    }),
     createRoomBlock: builder.mutation({
       query: ({ id, ...body }) => ({
         url: `hotels/partner/${id}/blocks`,
@@ -227,6 +255,7 @@ export const {
   useGetHotelsQuery,
   useGetAdminAllHotelsQuery,
   useUpdateHotelApprovalMutation,
+  useReviewHotelRoomChangesAdminMutation,
   useGetPartnerHotelsQuery,
   useGetPartnerStatsQuery,
   useCreatePartnerHotelMutation,
@@ -240,6 +269,7 @@ export const {
   useGetHotelAvailabilityQuery,
   useGetPartnerHotelInventoryQuery,
   useUpdatePartnerRoomInventoryMutation,
+  useSubmitPartnerRoomChangesMutation,
   useCreateRoomBlockMutation,
   useDeleteRoomBlockMutation,
   useCreateHotelMutation,

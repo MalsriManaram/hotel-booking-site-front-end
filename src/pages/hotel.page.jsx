@@ -351,18 +351,27 @@ export default function HotelPage() {
       <div className="grid lg:grid-cols-3 gap-8 mt-14">
         <div className="lg:col-span-2 space-y-4">
           <h2 className="font-display text-3xl font-bold">
-            Available Room Categories
+            {hotel.roomOrganizationMode === "rooms_only"
+              ? "Available Rooms"
+              : "Available Room Categories"}
           </h2>
           {roomTypes.length === 0 ? (
             <Card className="rounded-2xl bg-white border-dashed">
               <CardContent className="p-6 text-sm text-neutral-500">
-                No room categories are currently published for this property.
+                No rooms are currently published for this property.
               </CardContent>
             </Card>
           ) : (
           <div className="grid sm:grid-cols-2 gap-4">
             {roomTypes.map((rt) => {
                 const rKey = rt.roomKey || rt.type;
+                const categoryTag =
+                  hotel.roomOrganizationMode === "rooms_only"
+                    ? ""
+                    : rt.categoryLabel ||
+                      (rt.type && rt.type !== "custom" && rt.type !== "room"
+                        ? rt.type
+                        : "");
                 return (
               <Card
                 key={rKey}
@@ -376,9 +385,11 @@ export default function HotelPage() {
                 <CardContent className="p-5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-bold text-base">{rt.name}</h3>
-                    <Badge variant="secondary" className="capitalize shrink-0">
-                      {rt.type}
-                    </Badge>
+                    {categoryTag && (
+                      <Badge variant="secondary" className="capitalize shrink-0">
+                        {categoryTag}
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-xs text-neutral-500 flex items-center gap-1.5">
                     <Users className="h-3.5 w-3.5 text-amber-600" /> Up to{" "}
