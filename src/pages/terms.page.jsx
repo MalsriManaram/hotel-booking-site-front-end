@@ -68,11 +68,15 @@ export default function TermsPage() {
                   sooner).
                 </li>
                 <li>
-                  <strong>Automatic Expiry:</strong> If you do not submit bank
-                  transfer proof (via StayLux Admin WhatsApp, Email, or in-app
-                  upload) before the {holdHours}-hour hold expires, the
-                  reservation expires automatically and the held rooms are
-                  released back to public availability.
+                  <strong>Automatic Cancellation &amp; Slip Resubmission:</strong>{" "}
+                  If you do not submit valid bank transfer proof (via Option 1:
+                  in-app slip upload or StayLux Admin WhatsApp) before the{" "}
+                  {holdHours}-hour hold expires, the reservation is canceled
+                  automatically and the held rooms are released back to public
+                  availability. If an incorrect or unreadable slip is uploaded,
+                  you may replace it or resubmit a corrected slip within{" "}
+                  {holdHours} hours; otherwise, the booking will be canceled
+                  automatically.
                 </li>
                 <li>
                   <strong>Manual Confirmation &amp; Loyalty Points:</strong>{" "}

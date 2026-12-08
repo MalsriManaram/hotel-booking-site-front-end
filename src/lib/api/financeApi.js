@@ -16,7 +16,25 @@ export const financeApi = baseApi.injectEndpoints({
         method: "POST",
         body: { note },
       }),
-      invalidatesTags: ["PartnerFinance", "AdminFinance"],
+      invalidatesTags: [
+        "PartnerFinance",
+        "AdminFinance",
+        "Bookings",
+        "PartnerBookings",
+      ],
+    }),
+    replyPartnerPayoutMessageAdmin: builder.mutation({
+      query: ({ id, message }) => ({
+        url: `finance/admin/bookings/${id}/payout-reply`,
+        method: "POST",
+        body: { message },
+      }),
+      invalidatesTags: [
+        "PartnerFinance",
+        "AdminFinance",
+        "Bookings",
+        "PartnerBookings",
+      ],
     }),
     getAdminFinanceSummary: builder.query({
       query: () => "finance/admin/summary",
@@ -47,12 +65,22 @@ export const financeApi = baseApi.injectEndpoints({
       invalidatesTags: ["AdminFinance", "PartnerFinance", "Hotels"],
     }),
     settleSingleBookingCommission: builder.mutation({
-      query: ({ id, payoutStatus, payoutReference, commissionStatus, settlementReference }) => ({
+      query: ({
+        id,
+        payoutStatus,
+        payoutReference,
+        payoutProofImage,
+        payoutProofNote,
+        commissionStatus,
+        settlementReference,
+      }) => ({
         url: `finance/admin/bookings/${id}/settle`,
         method: "PATCH",
         body: {
           payoutStatus,
           payoutReference,
+          payoutProofImage,
+          payoutProofNote,
           commissionStatus,
           settlementReference,
         },
@@ -67,10 +95,21 @@ export const financeApi = baseApi.injectEndpoints({
       ],
     }),
     settleHotelDueCommissions: builder.mutation({
-      query: ({ hotelId, payoutReference, settlementReference }) => ({
+      query: ({
+        hotelId,
+        payoutReference,
+        payoutProofImage,
+        payoutProofNote,
+        settlementReference,
+      }) => ({
         url: `finance/admin/hotels/${hotelId}/settle-due`,
         method: "POST",
-        body: { payoutReference, settlementReference },
+        body: {
+          payoutReference,
+          payoutProofImage,
+          payoutProofNote,
+          settlementReference,
+        },
       }),
       invalidatesTags: [
         "AdminFinance",
@@ -100,6 +139,7 @@ export const {
   useGetPublicBankDetailsQuery,
   useGetPartnerFinanceSummaryQuery,
   useSendPartnerPayoutReminderMutation,
+  useReplyPartnerPayoutMessageAdminMutation,
   useGetAdminFinanceSummaryQuery,
   useUpdatePlatformCommissionSettingsMutation,
   useUpdateAdminBankAndPayoutSettingsMutation,

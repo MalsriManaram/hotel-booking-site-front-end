@@ -1,23 +1,36 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   CheckCircle2,
+  Clock,
   Eye,
+  Landmark,
   MessageCircle,
+  MessageSquare,
   RefreshCw,
+  RotateCcw,
   Trash2,
+  Upload,
 } from "lucide-react";
 import {
   useUpdateBookingStatusAdminMutation,
+  useRejectPaymentProofAdminMutation,
   useMarkBookingRefundedAdminMutation,
   useDeleteBookingAdminMutation,
+  useSettleSingleBookingCommissionMutation,
+  useReplyPartnerPayoutMessageAdminMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
+import { formatHoldExpiry } from "@/lib/dateUtils";
 import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
 import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
+import AdminGuestSlipUploadDialog from "@/components/admin/AdminGuestSlipUploadDialog";
+import PartnerPayoutProofDialog from "@/components/admin/PartnerPayoutProofDialog";
+import PayoutCommunicationDialog from "@/components/portal/PayoutCommunicationDialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,9 +57,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const PAYOUT_TONE = {
+  Pending_Payment: "neutral",
+  Escrow_Held: "info",
+  Payable: "warning",
+  Overdue: "danger",
+  Paid_To_Hotel: "success",
+  Voided: "neutral",
+};
+
 const VALID_PAYMENT_STATUSES = new Set([
   "Awaiting_Bank_Transfer",
   "Proof_Submitted",
+  "Resubmission_Required",
   "Paid",
   "Refunded",
   "Expired",
@@ -96,14 +119,48 @@ export default function AdminBookingsManager({
   const [bookingFilter, setBookingFilter] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [slipModalBooking, setSlipModalBooking] = useState(null);
+  const [whatsappSlipModal, setWhatsappSlipModal] = useState(null);
+  const [partnerProofPreview, setPartnerProofPreview] = useState(null);
+  const [payoutConfirmTarget, setPayoutConfirmTarget] = useState(null);
+  const [chatBookingId, setChatBookingId] = useState(null);
+  const [rejectSlipTarget, setRejectSlipTarget] = useState(null);
   const [refundBookingTarget, setRefundBookingTarget] = useState(null);
-  const [updateBookingStatus] = useUpdateBookingStatusAdminMutation();
+  const [updateBookingStatus, { isLoading: isUpdatingBooking }] =
+    useUpdateBookingStatusAdminMutation();
+  const [rejectSlip, { isLoading: isRejectingSlip }] =
+    useRejectPaymentProofAdminMutation();
+  const [settleSinglePayout, { isLoading: isSettlingPayout }] =
+    useSettleSingleBookingCommissionMutation();
+  const [replyPartnerMsg, { isLoading: isReplyingMsg }] =
+    useReplyPartnerPayoutMessageAdminMutation();
   const [markRefunded, { isLoading: isMarkingRefunded }] =
     useMarkBookingRefundedAdminMutation();
   const [deleteBooking, { isLoading: isDeleting }] =
     useDeleteBookingAdminMutation();
 
-  const handleBookingChange = async (id, patch) => {
+  const chatBooking = chatBookingId
+    ? bookings.find((b) => b._id === chatBookingId) || null
+    : null;
+
+  const handleBookingChange = async (id, patch, bookingObj = null) => {
+    const target = bookingObj || bookings.find((b) => b._id === id);
+    const wantsConfirm =
+      patch.adminConfirmed === true ||
+      patch.paymentStatus === "Paid" ||
+      patch.status === "Confirmed";
+
+    // If Admin tries to confirm/mark paid without a guest bank slip uploaded yet
+    // (e.g. guest sent the slip via WhatsApp), prompt Admin to upload the WhatsApp slip first!
+    if (
+      wantsConfirm &&
+      target &&
+      !target.paymentProofImage &&
+      !patch.paymentProofImage
+    ) {
+      setWhatsappSlipModal({ booking: target, confirmOnSave: true });
+      return;
+    }
+
     try {
       const res = await updateBookingStatus({ id, ...patch }).unwrap();
       toast.success(res.message || "Booking updated");
@@ -112,8 +169,99 @@ export default function AdminBookingsManager({
     }
   };
 
+  const handleSaveAdminWhatsAppSlip = async ({
+    paymentProofImage,
+    paymentReference,
+    paymentProofSource,
+    confirmOnSave,
+  }) => {
+    if (!whatsappSlipModal?.booking) return;
+    const b = whatsappSlipModal.booking;
+    try {
+      const patch = confirmOnSave
+        ? {
+            paymentProofImage,
+            paymentReference,
+            paymentProofSource,
+            adminConfirmed: true,
+            status: "Confirmed",
+            paymentStatus: "Paid",
+          }
+        : {
+            paymentProofImage,
+            paymentReference,
+            paymentProofSource,
+          };
+      const res = await updateBookingStatus({ id: b._id, ...patch }).unwrap();
+      toast.success(
+        confirmOnSave
+          ? res?.message || "WhatsApp slip uploaded and booking confirmed!"
+          : "Guest bank slip saved to Reservations table!"
+      );
+      setWhatsappSlipModal(null);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to save guest bank slip");
+    }
+  };
+
   const handleMarkRefunded = (booking) => {
     setRefundBookingTarget(booking);
+  };
+
+  const handleConfirmRejectSlip = async (reason) => {
+    if (!rejectSlipTarget) return;
+    try {
+      const res = await rejectSlip({
+        id: rejectSlipTarget._id,
+        reason: reason.trim(),
+      }).unwrap();
+      toast.success(
+        res.message || "Slip rejected. Guest has 12 hours to resubmit."
+      );
+      setRejectSlipTarget(null);
+      setSlipModalBooking(null);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to request slip resubmission");
+    }
+  };
+
+  const handleConfirmPartnerPayout = async ({
+    payoutReference,
+    payoutProofImage,
+    payoutProofNote,
+  }) => {
+    if (!payoutConfirmTarget) return;
+    try {
+      const res = await settleSinglePayout({
+        id: payoutConfirmTarget._id,
+        payoutStatus: "Paid_To_Hotel",
+        payoutReference,
+        payoutProofImage,
+        payoutProofNote,
+      }).unwrap();
+      toast.success(
+        res?.message ||
+          "Partner payout confirmed with proof and hotel partner notified!"
+      );
+      setPayoutConfirmTarget(null);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to confirm partner payout");
+    }
+  };
+
+  const handleAdminReplyPartner = async (message) => {
+    if (!chatBooking) return false;
+    try {
+      const res = await replyPartnerMsg({
+        id: chatBooking._id,
+        message,
+      }).unwrap();
+      toast.success(res?.message || "Reply sent to hotel partner");
+      return true;
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to send reply");
+      return false;
+    }
   };
 
   const handleConfirmRefund = async (ref) => {
@@ -145,6 +293,12 @@ export default function AdminBookingsManager({
   const proofSubmittedCount = bookings.filter(
     (b) =>
       b.paymentStatus === "Proof_Submitted" &&
+      !["Canceled", "Expired", "No_Show"].includes(b.status)
+  ).length;
+
+  const resubmissionCount = bookings.filter(
+    (b) =>
+      b.paymentStatus === "Resubmission_Required" &&
       !["Canceled", "Expired", "No_Show"].includes(b.status)
   ).length;
 
@@ -185,6 +339,12 @@ export default function AdminBookingsManager({
         !["Canceled", "Expired", "No_Show"].includes(b.status)
       );
     }
+    if (bookingFilter === "Resubmission_Required") {
+      return (
+        b.paymentStatus === "Resubmission_Required" &&
+        !["Canceled", "Expired", "No_Show"].includes(b.status)
+      );
+    }
     if (bookingFilter === "Pending_Payment") {
       return (
         ["Pending_Payment", "Pending_Confirmation"].includes(b.status) &&
@@ -209,6 +369,12 @@ export default function AdminBookingsManager({
       tone: "info",
     },
     {
+      id: "Resubmission_Required",
+      label: "Resubmission (12h)",
+      count: resubmissionCount,
+      tone: "danger",
+    },
+    {
       id: "Pending_Payment",
       label: "Awaiting Transfer",
       count: awaitingTransferCount,
@@ -229,7 +395,8 @@ export default function AdminBookingsManager({
     { key: "ref", label: "Ref & Property" },
     { key: "guest", label: "Guest & Stay" },
     { key: "finance", label: "Financial Split" },
-    { key: "payment", label: "Payment Verification" },
+    { key: "payment", label: "Guest Proof & Payment" },
+    { key: "payout", label: "Partner Payout Proof" },
     { key: "status", label: "Booking Status" },
     { key: "actions", label: "Actions", align: "right" },
   ];
@@ -269,6 +436,14 @@ export default function AdminBookingsManager({
                     } (${formatSafeDate(b.arrivalDate)} - ${formatSafeDate(
                       b.departureDate
                     )}) is CONFIRMED. Your official voucher is ready in My Bookings!`
+                  : b.paymentStatus === "Resubmission_Required"
+                  ? `Hello ${b.firstName}! Your bank transfer slip for StayLux booking ${
+                      b.bookingRef || b._id
+                    } (${b.hotelId?.name || "your hotel"}) could not be verified${
+                      b.paymentRejectionReason
+                        ? ` (${b.paymentRejectionReason})`
+                        : ""
+                    }. Please resubmit the correct bank slip in My Bookings or reply here within 12 hours, otherwise the booking will be automatically canceled.`
                   : `Hello ${b.firstName}! Regarding your StayLux bank transfer reservation (${
                       b.bookingRef || b._id
                     }) at ${
@@ -280,6 +455,15 @@ export default function AdminBookingsManager({
           const finalAmt = Number(b.finalAmount ?? b.payment) || 0;
           const commAmt = Number(b.commissionAmount) || 0;
           const netAmt = Number(b.hotelNetAmount ?? finalAmt - commAmt) || 0;
+          const isConfirmedActive =
+            (b.adminConfirmed || b.paymentStatus === "Paid") &&
+            !["Canceled", "No_Show", "Expired"].includes(b.status) &&
+            !["Refund_Pending", "Refunded"].includes(b.refundStatus) &&
+            netAmt > 0 &&
+            finalAmt > 0;
+          const partnerMsgCount =
+            (Array.isArray(b.payoutMessages) ? b.payoutMessages.length : 0) ||
+            (b.payoutDisputeNote ? 1 : 0);
 
           return (
             <>
@@ -364,6 +548,9 @@ export default function AdminBookingsManager({
                       <SelectItem value="Proof_Submitted">
                         Proof Submitted
                       </SelectItem>
+                      <SelectItem value="Resubmission_Required">
+                        Resubmission (12h)
+                      </SelectItem>
                       <SelectItem value="Paid">Paid / Verified</SelectItem>
                       <SelectItem value="Refunded">Refunded</SelectItem>
                       <SelectItem value="Expired">Expired</SelectItem>
@@ -371,27 +558,182 @@ export default function AdminBookingsManager({
                   </Select>
 
                   <div className="flex items-center gap-1.5 flex-wrap">
+                    {b.paymentProofImage ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSlipModalBooking(b)}
+                          className="group inline-flex items-center gap-1.5 p-1 pr-2 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-amber-50 hover:border-amber-300 transition-colors"
+                          title="Click to inspect guest bank transfer slip"
+                        >
+                          <img
+                            src={b.paymentProofImage}
+                            alt="Guest slip"
+                            className="h-7 w-10 object-cover rounded border border-neutral-200"
+                          />
+                          <span className="text-[10px] font-semibold text-neutral-800 group-hover:text-amber-900 inline-flex items-center gap-1">
+                            <Eye className="h-3 w-3" />
+                            Inspect Slip
+                          </span>
+                        </button>
+                        {b.paymentProofSource === "admin_whatsapp" && (
+                          <span className="text-[9px] font-semibold uppercase tracking-wide bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded">
+                            WhatsApp
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      !["Canceled", "Expired", "No_Show"].includes(b.status) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setWhatsappSlipModal({
+                              booking: b,
+                              confirmOnSave: !b.adminConfirmed,
+                            })
+                          }
+                          className="h-7 px-2 text-[10px] rounded-md border-emerald-300 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100 gap-1"
+                          title="Upload bank slip received from guest on WhatsApp"
+                        >
+                          <Upload className="h-3 w-3" />
+                          Upload WhatsApp Slip
+                        </Button>
+                      )
+                    )}
                     {b.paymentReference && (
                       <span
-                        className="text-[10px] font-mono bg-sky-50 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded max-w-[120px] truncate"
+                        className="text-[10px] font-mono bg-sky-50 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded max-w-[130px] truncate"
                         title={b.paymentReference}
                       >
-                        {b.paymentReference}
+                        Ref: {b.paymentReference}
                       </span>
                     )}
-                    {b.paymentProofImage && (
+                  </div>
+                  {b.paymentStatus === "Resubmission_Required" && (
+                    <div className="space-y-0.5">
+                      <FilamentBadge tone="danger" icon={AlertTriangle}>
+                        Resubmit in 12h
+                      </FilamentBadge>
+                      {b.paymentExpiresAt && (() => {
+                        const exp = formatHoldExpiry(b.paymentExpiresAt);
+                        return exp.formatted ? (
+                          <p className="text-[10px] text-red-700 flex items-center gap-1">
+                            <Clock className="h-2.5 w-2.5 shrink-0" />
+                            <span>
+                              {exp.formatted} ({exp.remainingLabel})
+                            </span>
+                          </p>
+                        ) : null;
+                      })()}
+                      {b.paymentRejectionReason && (
+                        <p
+                          className="text-[10px] text-neutral-500 max-w-[175px] truncate"
+                          title={b.paymentRejectionReason}
+                        >
+                          {b.paymentRejectionReason}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {b.paymentStatus === "Awaiting_Bank_Transfer" &&
+                    !["Canceled", "Expired", "No_Show"].includes(b.status) &&
+                    b.paymentExpiresAt && (() => {
+                      const exp = formatHoldExpiry(b.paymentExpiresAt);
+                      return exp.formatted ? (
+                        <p className="text-[10px] text-amber-700 flex items-center gap-1">
+                          <Clock className="h-2.5 w-2.5 shrink-0" />
+                          <span>{exp.remainingLabel || exp.formatted}</span>
+                        </p>
+                      ) : null;
+                    })()}
+                </div>
+              </td>
+
+              {/* Partner Payout Proof */}
+              <td className="px-4 py-3.5 min-w-[185px]">
+                <div className="space-y-1.5">
+                  <FilamentBadge
+                    tone={PAYOUT_TONE[b.payoutStatus] || "neutral"}
+                  >
+                    {(b.payoutStatus || "Pending_Payment").replace(/_/g, " ")}
+                  </FilamentBadge>
+
+                  {b.payoutStatus === "Paid_To_Hotel" ? (
+                    <div className="space-y-1">
+                      {b.payoutReference && (
+                        <p
+                          className="text-[10px] font-mono text-emerald-800 truncate max-w-[170px]"
+                          title={b.payoutReference}
+                        >
+                          Ref: {b.payoutReference}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {b.payoutProofImage && (
+                          <button
+                            type="button"
+                            onClick={() => setPartnerProofPreview(b)}
+                            className="inline-flex items-center gap-1 p-0.5 pr-2 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 transition-colors"
+                            title="Inspect payout proof sent to hotel partner"
+                          >
+                            <img
+                              src={b.payoutProofImage}
+                              alt="Partner payout proof"
+                              className="h-6 w-8 object-cover rounded"
+                            />
+                            <span className="text-[10px] font-semibold text-emerald-900">
+                              Proof
+                            </span>
+                          </button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setPayoutConfirmTarget(b)}
+                          className="h-6 px-1.5 text-[10px] text-neutral-600 hover:text-neutral-900"
+                        >
+                          Update
+                        </Button>
+                      </div>
+                    </div>
+                  ) : isConfirmedActive ? (
+                    <div className="space-y-1">
+                      {b.payoutDueDate && (
+                        <p className="text-[10px] text-neutral-500 tabular-nums">
+                          Due: {formatSafeDate(b.payoutDueDate)}
+                        </p>
+                      )}
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
-                        onClick={() => setSlipModalBooking(b)}
-                        className="h-6 px-2 text-[10px] rounded gap-1"
+                        onClick={() => setPayoutConfirmTarget(b)}
+                        className="h-7 px-2.5 text-[10px] rounded-md bg-neutral-950 hover:bg-neutral-800 text-white gap-1"
                       >
-                        <Eye className="h-3 w-3" />
-                        Slip
+                        <Landmark className="h-3 w-3" />
+                        Confirm Payout + Proof
                       </Button>
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-neutral-400">
+                      Confirm guest payment first
+                    </p>
+                  )}
+
+                  {partnerMsgCount > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setChatBookingId(b._id)}
+                      className="h-6 px-2 text-[10px] rounded border-red-300 bg-red-50 text-red-800 hover:bg-red-100 gap-1"
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      Partner Msg ({partnerMsgCount})
+                    </Button>
+                  )}
                 </div>
               </td>
 
@@ -433,20 +775,36 @@ export default function AdminBookingsManager({
                 <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
                   {!b.adminConfirmed &&
                     !["Canceled", "No_Show", "Expired"].includes(b.status) && (
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          handleBookingChange(b._id, {
-                            adminConfirmed: true,
-                            status: "Confirmed",
-                            paymentStatus: "Paid",
-                          })
-                        }
-                        className="h-7 px-2.5 text-[11px] rounded-md bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
-                      >
-                        <CheckCircle2 className="h-3 w-3" />
-                        Verify
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            handleBookingChange(b._id, {
+                              adminConfirmed: true,
+                              status: "Confirmed",
+                              paymentStatus: "Paid",
+                            })
+                          }
+                          className="h-7 px-2.5 text-[11px] rounded-md bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          Verify
+                        </Button>
+                        {(b.paymentStatus === "Proof_Submitted" ||
+                          b.paymentProofImage ||
+                          b.paymentReference) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setRejectSlipTarget(b)}
+                            className="h-7 px-2 text-[11px] rounded-md border-amber-300 text-amber-800 hover:bg-amber-50 gap-1"
+                            title="Reject wrong slip & give guest 12h to resubmit"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Reject Slip
+                          </Button>
+                        )}
+                      </>
                     )}
 
                   {b.refundStatus === "Refund_Pending" && (
@@ -533,23 +891,105 @@ export default function AdminBookingsManager({
         <DialogContent className="max-w-2xl rounded-2xl">
           <DialogHeader>
             <DialogTitle>
-              Bank Transfer Slip — {slipModalBooking?.bookingRef}
+              Guest Bank Transfer Slip — {slipModalBooking?.bookingRef}
             </DialogTitle>
           </DialogHeader>
-          {slipModalBooking?.paymentReference && (
-            <p className="text-xs font-mono bg-neutral-100 px-3 py-1.5 rounded-lg">
-              Reference: {slipModalBooking.paymentReference}
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="bg-neutral-100 px-2.5 py-1 rounded-md font-medium">
+              Guest: {slipModalBooking?.firstName} {slipModalBooking?.lastName}
+            </span>
+            <span className="bg-neutral-100 px-2.5 py-1 rounded-md font-semibold">
+              Amount:{" "}
+              {formatPrice(
+                Number(
+                  slipModalBooking?.finalAmount ?? slipModalBooking?.payment
+                ) || 0
+              )}
+            </span>
+            {slipModalBooking?.paymentReference && (
+              <span className="font-mono bg-sky-50 text-sky-900 border border-sky-200 px-2.5 py-1 rounded-md">
+                Ref: {slipModalBooking.paymentReference}
+              </span>
+            )}
+            {slipModalBooking?.paymentProofSubmittedAt && (
+              <span className="text-neutral-500">
+                Uploaded:{" "}
+                {new Date(
+                  slipModalBooking.paymentProofSubmittedAt
+                ).toLocaleString()}
+              </span>
+            )}
+          </div>
           {slipModalBooking?.paymentProofImage && (
             <img
               src={slipModalBooking.paymentProofImage}
               alt="Bank transfer slip"
-              className="w-full max-h-[65vh] object-contain rounded-xl border"
+              className="w-full max-h-[60vh] object-contain rounded-xl border"
             />
           )}
+          {slipModalBooking &&
+            !slipModalBooking.adminConfirmed &&
+            !["Canceled", "Expired", "No_Show"].includes(
+              slipModalBooking.status
+            ) && (
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setRejectSlipTarget(slipModalBooking)}
+                  className="border-red-300 text-red-700 hover:bg-red-50 gap-1.5"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Wrong Slip — Request Resubmission (12h)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    handleBookingChange(slipModalBooking._id, {
+                      adminConfirmed: true,
+                      status: "Confirmed",
+                      paymentStatus: "Paid",
+                    });
+                    setSlipModalBooking(null);
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Verify &amp; Confirm Payment
+                </Button>
+              </div>
+            )}
         </DialogContent>
       </Dialog>
+
+      {/* Reject Slip / Request 12h Resubmission Modal */}
+      <ActionPromptDialog
+        open={Boolean(rejectSlipTarget)}
+        onOpenChange={(open) => !open && setRejectSlipTarget(null)}
+        title={`Request Slip Resubmission (12h) — ${
+          rejectSlipTarget?.bookingRef ||
+          rejectSlipTarget?._id?.slice(-6) ||
+          ""
+        }`}
+        description={
+          rejectSlipTarget
+            ? `Reject the current bank slip for ${rejectSlipTarget.firstName || "guest"} (${
+                rejectSlipTarget.hotelId?.name || "StayLux Property"
+              }). The guest will be notified to resubmit the correct slip within 12 hours, otherwise the booking will be automatically canceled.`
+            : ""
+        }
+        tone="warning"
+        inputType="textarea"
+        inputLabel="Reason for Rejection (shown to guest)"
+        inputPlaceholder="e.g. Wrong image uploaded / amount does not match booking total / blurry receipt"
+        initialValue="The uploaded image does not appear to be a valid bank transfer slip for this booking. Please upload the correct transfer slip within 12 hours."
+        required
+        confirmLabel="Reject Slip & Start 12h Timer"
+        isSubmitting={isRejectingSlip}
+        onConfirm={handleConfirmRejectSlip}
+      />
       {/* Refund Transfer Reference Modal */}
       <ActionPromptDialog
         open={Boolean(refundBookingTarget)}
@@ -585,6 +1025,125 @@ export default function AdminBookingsManager({
         confirmLabel="Confirm Refund Sent"
         isSubmitting={isMarkingRefunded}
         onConfirm={handleConfirmRefund}
+      />
+
+      {/* Admin Manual WhatsApp Bank Slip Upload & Confirmation Modal */}
+      <AdminGuestSlipUploadDialog
+        open={Boolean(whatsappSlipModal)}
+        onOpenChange={(open) => !open && setWhatsappSlipModal(null)}
+        booking={whatsappSlipModal?.booking}
+        amountFormatted={
+          whatsappSlipModal?.booking
+            ? formatPrice(
+                Number(
+                  whatsappSlipModal.booking.finalAmount ??
+                    whatsappSlipModal.booking.payment
+                ) || 0
+              )
+            : ""
+        }
+        confirmOnSave={Boolean(whatsappSlipModal?.confirmOnSave)}
+        isSubmitting={isUpdatingBooking}
+        onSubmit={handleSaveAdminWhatsAppSlip}
+      />
+
+      {/* Admin -> Hotel Partner Payout Confirmation WITH Proof Modal */}
+      <PartnerPayoutProofDialog
+        open={Boolean(payoutConfirmTarget)}
+        onOpenChange={(open) => !open && setPayoutConfirmTarget(null)}
+        title={
+          payoutConfirmTarget?.payoutStatus === "Paid_To_Hotel"
+            ? `Update Partner Payout Proof — ${payoutConfirmTarget?.bookingRef}`
+            : `Confirm Payment to Hotel Partner — ${payoutConfirmTarget?.bookingRef}`
+        }
+        description={
+          payoutConfirmTarget
+            ? `Upload your bank transfer proof slip for ${
+                payoutConfirmTarget.hotelId?.name || "this property"
+              }. The hotel partner will automatically receive an email and can view this proof in their dashboard.`
+            : ""
+        }
+        hotelName={payoutConfirmTarget?.hotelId?.name}
+        netAmountFormatted={
+          payoutConfirmTarget
+            ? formatPrice(Number(payoutConfirmTarget.hotelNetAmount) || 0)
+            : ""
+        }
+        bankDetails={
+          payoutConfirmTarget?.partnerPayoutBankDetails ||
+          payoutConfirmTarget?.hotelId?.payoutBankDetails
+        }
+        defaultReference={
+          payoutConfirmTarget?.payoutReference ||
+          (payoutConfirmTarget
+            ? `PAYOUT-${
+                payoutConfirmTarget.bookingRef ||
+                payoutConfirmTarget._id.slice(-6)
+              }`
+            : "")
+        }
+        existingProofImage={payoutConfirmTarget?.payoutProofImage || ""}
+        existingNote={payoutConfirmTarget?.payoutProofNote || ""}
+        isSubmitting={isSettlingPayout}
+        onSubmit={handleConfirmPartnerPayout}
+      />
+
+      {/* Admin -> Partner Payout Proof Preview Lightbox */}
+      <Dialog
+        open={Boolean(partnerProofPreview)}
+        onOpenChange={(v) => !v && setPartnerProofPreview(null)}
+      >
+        <DialogContent className="max-w-2xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              Partner Payout Proof — {partnerProofPreview?.bookingRef}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
+              Paid to {partnerProofPreview?.hotelId?.name}:{" "}
+              {formatPrice(Number(partnerProofPreview?.hotelNetAmount) || 0)}
+            </span>
+            {partnerProofPreview?.payoutReference && (
+              <span className="font-mono bg-neutral-100 px-2.5 py-1 rounded-md">
+                Ref: {partnerProofPreview.payoutReference}
+              </span>
+            )}
+            {partnerProofPreview?.payoutPaidAt && (
+              <span className="text-neutral-500">
+                Sent:{" "}
+                {new Date(partnerProofPreview.payoutPaidAt).toLocaleString()}
+              </span>
+            )}
+          </div>
+          {partnerProofPreview?.payoutProofNote && (
+            <p className="text-xs bg-neutral-50 border rounded-lg px-3 py-2 text-neutral-700">
+              <strong>Note:</strong> {partnerProofPreview.payoutProofNote}
+            </p>
+          )}
+          {partnerProofPreview?.payoutProofImage && (
+            <img
+              src={partnerProofPreview.payoutProofImage}
+              alt="Partner payout transfer proof"
+              className="w-full max-h-[60vh] object-contain rounded-xl border"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Partner Late-Payment Communication Thread (Admin Side) */}
+      <PayoutCommunicationDialog
+        open={Boolean(chatBooking)}
+        onOpenChange={(open) => !open && setChatBookingId(null)}
+        role="admin"
+        booking={chatBooking}
+        netAmountFormatted={
+          chatBooking
+            ? formatPrice(Number(chatBooking.hotelNetAmount) || 0)
+            : ""
+        }
+        isSending={isReplyingMsg}
+        onSendMessage={handleAdminReplyPartner}
       />
     </>
   );

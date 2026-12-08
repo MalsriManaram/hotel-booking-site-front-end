@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
   useGetBookingsbyUserIdQuery,
   useCancelBookingMutation,
+  useDeleteOldBookingUserMutation,
   useSubmitPaymentProofMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { compressImageFile } from "@/lib/imageUtils";
+import { formatHoldExpiry } from "@/lib/dateUtils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,16 +21,30 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useUser } from "@clerk/clerk-react";
 import { FaMapMarkerAlt, FaBed, FaWhatsapp } from "react-icons/fa";
 import { MdDateRange } from "react-icons/md";
 import {
+  AlertTriangle,
   Building2,
   Clock,
-  Mail,
+  Eye,
   Printer,
+  RotateCcw,
   ShieldCheck,
   Star,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,19 +67,28 @@ const MyBookings = () => {
     skip: !userId,
   });
   const [cancelBooking, { isLoading: isCanceling }] = useCancelBookingMutation();
+  const [deleteOldBooking, { isLoading: isDeletingOld }] =
+    useDeleteOldBookingUserMutation();
   const [submitProof, { isLoading: isUploadingProof }] =
     useSubmitPaymentProofMutation();
 
   const bookings = data?.bookings || [];
   const bankDetails = data?.bankDetails || {};
+  const holdHours = Number(data?.paymentHoldHours ?? 12);
   const freeCancelDays = Number(data?.freeCancellationDays ?? 7);
   const adminWhatsappDigits = data?.adminWhatsappDigits || "";
-  const adminSupportEmail = data?.adminSupportEmail || "support@staylux.com";
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Bank transfer proof modal state
   const [proofBooking, setProofBooking] = useState(null);
   const [proofRef, setProofRef] = useState("");
   const [proofSlip, setProofSlip] = useState("");
+  const [viewSlipBooking, setViewSlipBooking] = useState(null);
 
   // Cancellation + Refund bank details modal state
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -77,7 +102,11 @@ const MyBookings = () => {
 
   const handleOpenProofModal = (booking) => {
     setProofBooking(booking);
-    setProofRef(booking.paymentReference || "");
+    setProofRef(
+      booking.paymentStatus === "Resubmission_Required"
+        ? ""
+        : booking.paymentReference || ""
+    );
     setProofSlip("");
   };
 
@@ -96,16 +125,24 @@ const MyBookings = () => {
   const handleSubmitProof = async (e) => {
     e.preventDefault();
     if (!proofBooking) return;
+    if (!proofSlip) {
+      toast.error(
+        "Bank transfer slip image is required. Please upload a photo or screenshot of your payment receipt."
+      );
+      return;
+    }
     try {
-      await submitProof({
+      const res = await submitProof({
         id: proofBooking._id,
         paymentReference: proofRef.trim(),
         paymentProofImage: proofSlip,
       }).unwrap();
       toast.success(
-        "Bank transfer proof submitted! StayLux Admin will confirm shortly."
+        res?.message ||
+          "Bank transfer proof submitted! StayLux Admin will confirm shortly."
       );
       setProofBooking(null);
+      setProofSlip("");
     } catch (err) {
       toast.error(err?.data?.message || "Failed to submit payment proof");
     }
@@ -145,6 +182,15 @@ const MyBookings = () => {
       });
     } catch (err) {
       toast.error(err?.data?.message || "Failed to cancel booking");
+    }
+  };
+
+  const handleDeleteOldBooking = async (booking) => {
+    try {
+      const res = await deleteOldBooking(booking._id).unwrap();
+      toast.success(res?.message || "Old booking removed from your history");
+    } catch (err) {
+      toast.error(err?.data?.message || "Could not remove booking");
     }
   };
 
@@ -287,6 +333,16 @@ const MyBookings = () => {
                   ["Pending_Payment", "Pending_Confirmation"].includes(
                     booking.status
                   ) && booking.paymentStatus !== "Paid";
+                const isResubmissionRequired =
+                  isUnpaidPending &&
+                  booking.paymentStatus === "Resubmission_Required";
+                const isProofSubmitted =
+                  isUnpaidPending &&
+                  booking.paymentStatus === "Proof_Submitted";
+                const expiryInfo = formatHoldExpiry(
+                  booking.paymentExpiresAt,
+                  nowMs
+                );
                 const isPaidConfirmed =
                   booking.paymentStatus === "Paid" || booking.adminConfirmed;
                 const daysUntilArrival =
@@ -296,6 +352,10 @@ const MyBookings = () => {
                   isPaidConfirmed &&
                   ["Confirmed", "Ongoing"].includes(booking.status) &&
                   daysUntilArrival >= freeCancelDays;
+                const canDeleteOldBooking =
+                  ["Completed", "Canceled", "Expired", "No_Show"].includes(
+                    booking.status
+                  ) && booking.refundStatus !== "Refund_Pending";
 
                 const adminSupportWaUrl =
                   booking.whatsappOrderUrl ||
@@ -352,16 +412,54 @@ const MyBookings = () => {
                             {booking.adults} Adults, {booking.children} Children
                             ({nights} night{nights > 1 ? "s" : ""})
                           </p>
-                          {isUnpaidPending && booking.paymentExpiresAt && (
-                            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-flex items-center gap-1 mt-1">
-                              <Clock className="h-3.5 w-3.5 shrink-0" />
-                              {booking.paymentStatus === "Proof_Submitted"
-                                ? `Proof submitted (${booking.paymentReference || "Slip"}) — awaiting Admin verification`
-                                : `Bank transfer hold expires: ${new Date(
-                                    booking.paymentExpiresAt
-                                  ).toLocaleString()}`}
-                            </p>
+                          {isResubmissionRequired && (
+                            <div className="mt-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900 space-y-1">
+                              <p className="font-bold flex items-center gap-1.5">
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                                Action Required: Resubmit Bank Slip Within {holdHours} Hours
+                              </p>
+                              {booking.paymentRejectionReason && (
+                                <p className="text-red-800">
+                                  <strong>Admin Note:</strong>{" "}
+                                  {booking.paymentRejectionReason}
+                                </p>
+                              )}
+                              {expiryInfo.formatted && (
+                                <p className="font-medium text-red-900 flex items-center gap-1">
+                                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                                  Resubmit before: {expiryInfo.formatted}
+                                  {expiryInfo.remainingLabel
+                                    ? ` (${expiryInfo.remainingLabel})`
+                                    : ""}{" "}
+                                  — otherwise booking will be canceled.
+                                </p>
+                              )}
+                            </div>
                           )}
+                          {isUnpaidPending &&
+                            !isResubmissionRequired &&
+                            booking.paymentExpiresAt && (
+                              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 inline-flex items-center gap-1 mt-1 flex-wrap">
+                                <Clock className="h-3.5 w-3.5 shrink-0" />
+                                {isProofSubmitted
+                                  ? `Proof submitted (${
+                                      booking.paymentReference || "Slip Uploaded"
+                                    }) — awaiting Admin verification (wrong slip? click Replace Slip below)`
+                                  : `Bank transfer hold expires: ${
+                                      expiryInfo.formatted
+                                    }${
+                                      expiryInfo.remainingLabel
+                                        ? ` (${expiryInfo.remainingLabel})`
+                                        : ""
+                                    }`}
+                              </p>
+                            )}
+                          {["Canceled", "Expired"].includes(booking.status) &&
+                            booking.cancellationReason && (
+                              <p className="text-xs text-red-700 bg-red-50/70 border border-red-200 rounded-lg px-2.5 py-1 inline-block mt-1">
+                                {booking.cancellationReason}
+                              </p>
+                            )}
                           {booking.refundStatus === "Refund_Pending" && (
                             <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 inline-block mt-1">
                               Full bank refund ({formatPrice(booking.refundAmount)}) queued for Admin transfer (3–5 business days).
@@ -447,10 +545,36 @@ const MyBookings = () => {
                             <Button
                               size="sm"
                               onClick={() => handleOpenProofModal(booking)}
-                              className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-semibold gap-1.5"
+                              className={
+                                isResubmissionRequired
+                                  ? "bg-red-600 hover:bg-red-700 text-white font-semibold gap-1.5"
+                                  : isProofSubmitted
+                                  ? "bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-semibold gap-1.5"
+                                  : "bg-amber-500 hover:bg-amber-400 text-neutral-950 font-semibold gap-1.5"
+                              }
                             >
-                              <Building2 className="h-3.5 w-3.5" />
-                              Bank Details &amp; Proof
+                              {isResubmissionRequired || isProofSubmitted ? (
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              ) : (
+                                <Building2 className="h-3.5 w-3.5" />
+                              )}
+                              {isResubmissionRequired
+                                ? "Resubmit Bank Slip"
+                                : isProofSubmitted
+                                ? "Replace / Resubmit Slip"
+                                : "Upload Bank Slip"}
+                            </Button>
+                          )}
+
+                          {booking.adminConfirmed && booking.paymentProofImage && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setViewSlipBooking(booking)}
+                              className="gap-1.5"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              My Slip
                             </Button>
                           )}
 
@@ -514,10 +638,54 @@ const MyBookings = () => {
                           {isPaidConfirmed &&
                             ["Confirmed", "Ongoing"].includes(booking.status) &&
                             !canSelfCancelPaid && (
-                              <span className="text-[11px] text-neutral-500">
-                                Non-refundable (&lt;{freeCancelDays}d to arrival)
+                              <span className="text-[11px] font-medium text-neutral-600 bg-neutral-100 border border-neutral-200 px-2.5 py-1 rounded-md">
+                                Cannot cancel (&lt;{freeCancelDays}d before
+                                check-in · non-refundable)
                               </span>
                             )}
+
+                          {canDeleteOldBooking && (
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={isDeletingOld}
+                                  className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 gap-1"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Delete
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>
+                                    Delete Old Booking {booking.bookingRef}?
+                                  </AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    This will permanently remove{" "}
+                                    <strong>
+                                      {booking.hotelId?.name ||
+                                        "this reservation"}
+                                    </strong>{" "}
+                                    ({booking.status.replace(/_/g, " ")}) from
+                                    your My Bookings history.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Keep</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() =>
+                                      handleDeleteOldBooking(booking)
+                                    }
+                                    className="bg-red-600 hover:bg-red-700 text-white"
+                                  >
+                                    Delete Booking
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -529,15 +697,19 @@ const MyBookings = () => {
         </div>
       ))}
 
-      {/* Bank Transfer Details & Proof Upload Modal */}
+      {/* Bank Transfer Details & Proof Upload / Resubmission Modal */}
       <Dialog
         open={Boolean(proofBooking)}
         onOpenChange={(v) => !v && setProofBooking(null)}
       >
-        <DialogContent className="max-w-lg rounded-2xl">
+        <DialogContent className="max-w-lg rounded-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              Bank Transfer Instructions — {proofBooking?.bookingRef}
+              {proofBooking?.paymentStatus === "Resubmission_Required"
+                ? `Resubmit Bank Transfer Slip — ${proofBooking?.bookingRef}`
+                : proofBooking?.paymentStatus === "Proof_Submitted"
+                ? `Replace Bank Transfer Slip — ${proofBooking?.bookingRef}`
+                : `Bank Transfer Instructions — ${proofBooking?.bookingRef}`}
             </DialogTitle>
             <DialogDescription className="text-xs">
               Transfer{" "}
@@ -546,10 +718,58 @@ const MyBookings = () => {
                   proofBooking?.finalAmount ?? proofBooking?.payment ?? 0
                 )}
               </strong>{" "}
-              to StayLux below, then submit your transfer proof for Admin
-              verification.
+              to StayLux below, then submit your bank slip via Option 1 below or
+              StayLux Admin WhatsApp.
             </DialogDescription>
           </DialogHeader>
+
+          {proofBooking?.paymentStatus === "Resubmission_Required" && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900 space-y-1">
+              <p className="font-bold flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 text-red-600 shrink-0" />
+                Previous Slip Rejected — Resubmit Within {holdHours} Hours
+              </p>
+              {proofBooking.paymentRejectionReason && (
+                <p>
+                  <strong>Reason:</strong> {proofBooking.paymentRejectionReason}
+                </p>
+              )}
+              {proofBooking.paymentExpiresAt && (() => {
+                const modalExpiry = formatHoldExpiry(
+                  proofBooking.paymentExpiresAt,
+                  nowMs
+                );
+                return modalExpiry.formatted ? (
+                  <p className="font-semibold">
+                    Deadline: {modalExpiry.formatted}
+                    {modalExpiry.remainingLabel
+                      ? ` (${modalExpiry.remainingLabel})`
+                      : ""}{" "}
+                    — booking will be canceled automatically if missed.
+                  </p>
+                ) : null;
+              })()}
+            </div>
+          )}
+
+          {proofBooking?.paymentExpiresAt &&
+            proofBooking?.paymentStatus !== "Resubmission_Required" && (() => {
+              const modalExpiry = formatHoldExpiry(
+                proofBooking.paymentExpiresAt,
+                nowMs
+              );
+              return modalExpiry.formatted ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Hold expires: <strong>{modalExpiry.formatted}</strong>
+                    {modalExpiry.remainingLabel
+                      ? ` (${modalExpiry.remainingLabel})`
+                      : ""}
+                  </span>
+                </div>
+              ) : null;
+            })()}
 
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs space-y-1">
             {bankDetails.bankName && (
@@ -586,6 +806,9 @@ const MyBookings = () => {
           </div>
 
           <form onSubmit={handleSubmitProof} className="space-y-3">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
+              Option 1: Submit Bank Slip / Transfer Reference Here
+            </p>
             <div>
               <label className="text-xs font-semibold block mb-1">
                 Bank Transfer Reference / Receipt #
@@ -596,12 +819,15 @@ const MyBookings = () => {
                 placeholder="e.g. TXN-9845123"
               />
             </div>
-            <label className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border border-dashed border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+            <label className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border border-dashed border-amber-400 bg-amber-50/40 text-xs font-medium text-neutral-800 hover:bg-amber-50 cursor-pointer">
               <Upload className="h-4 w-4 text-amber-600" />
               <span>
                 {proofSlip
-                  ? "Bank Slip Image Ready ✓"
-                  : "Upload Bank Transfer Slip Image (Optional)"}
+                  ? "New Bank Slip Image Ready ✓ (Click to Change)"
+                  : proofBooking?.paymentStatus === "Resubmission_Required" ||
+                    proofBooking?.paymentStatus === "Proof_Submitted"
+                  ? "Upload Corrected Bank Slip Image * (Required)"
+                  : "Upload Bank Transfer Slip Image * (Required)"}
               </span>
               <input
                 type="file"
@@ -610,26 +836,92 @@ const MyBookings = () => {
                 className="hidden"
               />
             </label>
+            {proofSlip && (
+              <div className="flex items-center gap-3 p-2 rounded-lg border bg-neutral-50">
+                <img
+                  src={proofSlip}
+                  alt="Bank slip preview"
+                  className="h-14 w-20 object-cover rounded border"
+                />
+                <p className="text-xs text-neutral-600 flex-1">
+                  New slip attached and ready to submit.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setProofSlip("")}
+                  className="h-7 text-xs text-red-600 hover:text-red-700"
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 pt-1">
               <Button
                 type="submit"
                 disabled={isUploadingProof}
                 className="flex-1 bg-neutral-950 hover:bg-neutral-800 text-white"
               >
-                {isUploadingProof ? "Submitting..." : "Submit Proof to Admin"}
+                {isUploadingProof
+                  ? "Submitting..."
+                  : proofBooking?.paymentStatus === "Resubmission_Required" ||
+                    proofBooking?.paymentStatus === "Proof_Submitted"
+                  ? "Resubmit Bank Slip to Admin"
+                  : "Submit Proof to Admin"}
               </Button>
-              <Button asChild type="button" variant="outline" className="gap-1.5">
-                <a
-                  href={`mailto:${adminSupportEmail}?subject=${encodeURIComponent(
-                    `Payment Proof — ${proofBooking?.bookingRef || ""}`
-                  )}`}
+              {(proofBooking?.whatsappOrderUrl ||
+                adminWhatsappDigits.length >= 7) && (
+                <Button
+                  asChild
+                  type="button"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                 >
-                  <Mail className="h-4 w-4" />
-                  Email Admin
-                </a>
-              </Button>
+                  <a
+                    href={
+                      proofBooking?.whatsappOrderUrl ||
+                      `https://wa.me/${adminWhatsappDigits}?text=${encodeURIComponent(
+                        `Hello StayLux Admin! Here is my bank transfer slip for booking ${
+                          proofBooking?.bookingRef || ""
+                        }.`
+                      )}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <FaWhatsapp className="h-4 w-4" />
+                    Send via WhatsApp
+                  </a>
+                </Button>
+              )}
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Guest Submitted Bank Slip Preview Modal */}
+      <Dialog
+        open={Boolean(viewSlipBooking)}
+        onOpenChange={(v) => !v && setViewSlipBooking(null)}
+      >
+        <DialogContent className="max-w-xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              Verified Bank Transfer Slip — {viewSlipBooking?.bookingRef}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {viewSlipBooking?.paymentReference
+                ? `Reference: ${viewSlipBooking.paymentReference}`
+                : "Verified by StayLux Admin"}
+            </DialogDescription>
+          </DialogHeader>
+          {viewSlipBooking?.paymentProofImage && (
+            <img
+              src={viewSlipBooking.paymentProofImage}
+              alt="Verified bank transfer slip"
+              className="w-full max-h-[65vh] object-contain rounded-xl border"
+            />
+          )}
         </DialogContent>
       </Dialog>
 

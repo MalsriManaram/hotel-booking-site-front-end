@@ -33,8 +33,17 @@ const FALLBACK_HOTEL_IMAGE = "/assets/grid/308797093.jpg";
 export default function HotelPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { isSignedIn } = useUser();
+  const { isSignedIn, user } = useUser();
   const { formatPrice } = useCurrency();
+
+  const role = user?.publicMetadata?.role;
+  const isAdmin = isSignedIn && role === "admin";
+  const isPartner =
+    isSignedIn &&
+    (role === "hotel_partner" ||
+      role === "hotel" ||
+      (!role && user?.unsafeMetadata?.intendedRole === "hotel_partner"));
+  const isStaffOrPartner = isAdmin || isPartner;
 
   const { data: hotel, isLoading, isError } = useGetHotelByIdQuery(id);
   const { data: hotelOffersData } = useGetOffersByHotelQuery(id, { skip: !id });
@@ -42,7 +51,7 @@ export default function HotelPage() {
     (o) => o.scope === "hotel"
   );
   const { data: wishlistData } = useGetWishlistQuery(undefined, {
-    skip: !isSignedIn,
+    skip: !isSignedIn || isStaffOrPartner,
   });
   const [toggleWishlist, { isLoading: isToggling }] =
     useToggleWishlistMutation();
@@ -190,19 +199,21 @@ export default function HotelPage() {
               </div>
             </div>
 
-            <Button
-              variant="outline"
-              onClick={handleFavorite}
-              disabled={isToggling}
-              className="gap-2 rounded-xl bg-white shrink-0"
-            >
-              <Heart
-                className={`h-4 w-4 ${
-                  isSaved ? "fill-red-500 text-red-500" : ""
-                }`}
-              />
-              <span>{isSaved ? "Saved" : "Save"}</span>
-            </Button>
+            {!isStaffOrPartner && (
+              <Button
+                variant="outline"
+                onClick={handleFavorite}
+                disabled={isToggling}
+                className="gap-2 rounded-xl bg-white shrink-0"
+              >
+                <Heart
+                  className={`h-4 w-4 ${
+                    isSaved ? "fill-red-500 text-red-500" : ""
+                  }`}
+                />
+                <span>{isSaved ? "Saved" : "Save"}</span>
+              </Button>
+            )}
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
@@ -309,11 +320,29 @@ export default function HotelPage() {
                 </span>
               </p>
             </div>
-            <BookingDialog
-              hotel={hotel}
-              defaultRoomType={preferredRoomType}
-              triggerClassName="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold shadow-md px-7"
-            />
+            {isStaffOrPartner ? (
+              <div className="flex flex-col items-end gap-1.5 text-right">
+                <span className="text-[11px] font-semibold text-amber-300">
+                  {isAdmin
+                    ? "Booking disabled for Admin accounts"
+                    : "Booking disabled for Hotel Partner accounts"}
+                </span>
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => navigate(isAdmin ? "/admin" : "/partner")}
+                  className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold rounded-lg"
+                >
+                  {isAdmin ? "Return to Admin Console" : "Return to Partner Portal"}
+                </Button>
+              </div>
+            ) : (
+              <BookingDialog
+                hotel={hotel}
+                defaultRoomType={preferredRoomType}
+                triggerClassName="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold shadow-md px-7"
+              />
+            )}
           </div>
         </div>
       </div>

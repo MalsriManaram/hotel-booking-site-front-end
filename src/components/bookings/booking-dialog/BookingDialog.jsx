@@ -92,6 +92,14 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
   const navigate = useNavigate();
   const { formatPrice } = useCurrency();
 
+  const role = user?.publicMetadata?.role;
+  const isAdmin = role === "admin";
+  const isPartner =
+    role === "hotel_partner" ||
+    role === "hotel" ||
+    (!role && user?.unsafeMetadata?.intendedRole === "hotel_partner");
+  const isBookingRestricted = isSignedIn && (isAdmin || isPartner);
+
   const [open, setOpen] = useState(false);
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState(null);
@@ -282,6 +290,15 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
   };
 
   const handleTriggerClick = (e) => {
+    if (isBookingRestricted) {
+      e.preventDefault();
+      toast.info(
+        isAdmin
+          ? "Administrator accounts cannot book hotels. Use a Traveler account to place reservations."
+          : "Hotel Partner accounts cannot book hotels. Use a separate Traveler account to place reservations."
+      );
+      return;
+    }
     if (!isSignedIn) {
       e.preventDefault();
       toast.info("Please sign in to book your stay");
@@ -291,6 +308,22 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
     setConfirmedOrder(null);
     setOpen(true);
   };
+
+  if (isBookingRestricted) {
+    return (
+      <Button
+        size="lg"
+        type="button"
+        variant="outline"
+        onClick={() => navigate(isAdmin ? "/admin" : "/partner")}
+        className="border-amber-400/50 bg-white/10 hover:bg-white/20 text-amber-300 hover:text-amber-200 font-semibold px-5"
+      >
+        {isAdmin
+          ? "Admin Preview · Back to Console"
+          : "Partner Preview · Back to Portal"}
+      </Button>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -655,9 +688,10 @@ const BookingDialog = ({ hotel, defaultRoomType = "single", triggerClassName = "
                         Payment Method: Bank Transfer Only
                       </p>
                       <p className="text-[11px] text-amber-900 leading-relaxed">
-                        StayLux bank details display next. Confirm via WhatsApp,
-                        Email, or slip upload. Free refund up to 7 days before
-                        arrival.
+                        StayLux bank details display next. Submit your bank slip
+                        directly on the next screen or via StayLux Admin
+                        WhatsApp within 12 hours. Free refund up to 7 days
+                        before arrival.
                       </p>
                     </div>
                   </div>

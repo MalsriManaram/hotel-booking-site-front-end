@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Bell, Printer } from "lucide-react";
+import {
+  AlertTriangle,
+  Eye,
+  MessageSquare,
+  Printer,
+} from "lucide-react";
 import {
   useGetPartnerFinanceSummaryQuery,
   useSendPartnerPayoutReminderMutation,
@@ -11,10 +16,16 @@ import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
-import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
+import PayoutCommunicationDialog from "@/components/portal/PayoutCommunicationDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const PAYOUT_TONE = {
   Pending_Payment: "neutral",
@@ -41,25 +52,8 @@ export default function PartnerFinanceManager() {
     useSendPartnerPayoutReminderMutation();
   const [ledgerFilter, setLedgerFilter] = useState("ALL");
   const [ledgerSearch, setLedgerSearch] = useState("");
-  const [reminderRow, setReminderRow] = useState(null);
-
-  const handleSendReminder = (row) => {
-    setReminderRow(row);
-  };
-
-  const handleConfirmReminder = async (note) => {
-    if (!reminderRow) return;
-    try {
-      const res = await sendReminder({
-        id: reminderRow._id,
-        note: note.trim(),
-      }).unwrap();
-      toast.success(res.message || "Payout reminder sent to StayLux Admin");
-      setReminderRow(null);
-    } catch (err) {
-      toast.error(err?.data?.message || "Could not send reminder");
-    }
-  };
+  const [chatRowId, setChatRowId] = useState(null);
+  const [proofPreviewRow, setProofPreviewRow] = useState(null);
 
   const handlePrintStatement = (ledger, totals) => {
     const win = window.open("", "_blank", "noopener,noreferrer,width=840,height=720");
@@ -133,6 +127,25 @@ export default function PartnerFinanceManager() {
   const hotels = data?.hotels || [];
   const ledger = data?.ledger || [];
   const policy = data?.payoutPolicy || {};
+  const adminWhatsappDigits = data?.adminContact?.whatsappDigits || "";
+  const chatRow = chatRowId
+    ? ledger.find((r) => r._id === chatRowId) || null
+    : null;
+
+  const handleSendMessageToAdmin = async (note) => {
+    if (!chatRow) return false;
+    try {
+      const res = await sendReminder({
+        id: chatRow._id,
+        note,
+      }).unwrap();
+      toast.success(res.message || "Message sent to StayLux Admin");
+      return true;
+    } catch (err) {
+      toast.error(err?.data?.message || "Could not send message to Admin");
+      return false;
+    }
+  };
 
   const filteredLedger = ledger.filter((row) => {
     if (ledgerFilter !== "ALL" && row.payoutStatus !== ledgerFilter) return false;
@@ -184,10 +197,10 @@ export default function PartnerFinanceManager() {
               payouts from StayLux.
             </p>
             <p className="text-xs">
-              Click <strong>Send Reminder</strong> on any overdue booking below
-              to log an official escalation to StayLux Admin, export your
-              settlement statement, or pause new listings in <em>My Properties</em>{" "}
-              until settled.
+              Click <strong>Contact Admin (Late)</strong> on any overdue booking
+              below to message StayLux Admin directly (with automated email &amp;
+              WhatsApp escalation), export your settlement statement, or pause
+              new listings in <em>My Properties</em> until settled.
             </p>
           </div>
         </div>
@@ -384,55 +397,131 @@ export default function PartnerFinanceManager() {
                   Ref: {row.payoutReference}
                 </p>
               )}
+              {row.payoutPaidAt && (
+                <p className="text-[10px] text-neutral-500 tabular-nums">
+                  Paid: {new Date(row.payoutPaidAt).toLocaleDateString()}
+                </p>
+              )}
             </td>
             <td className="px-4 py-3.5 text-right whitespace-nowrap">
-              {["Payable", "Overdue"].includes(row.payoutStatus) &&
-                Number(row.hotelNetAmount) > 0 &&
-                Number(row.finalAmount) > 0 && (
-                  <Button
-                    size="sm"
-                    variant={
-                      row.payoutStatus === "Overdue" ? "destructive" : "outline"
-                    }
-                    disabled={isSendingReminder}
-                    onClick={() => handleSendReminder(row)}
-                    className="h-7 px-2.5 text-[11px] rounded-md gap-1"
+              <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                {row.payoutProofImage && (
+                  <button
+                    type="button"
+                    onClick={() => setProofPreviewRow(row)}
+                    className="inline-flex items-center gap-1.5 p-0.5 pr-2 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 transition-colors"
+                    title="Inspect bank transfer payout proof from StayLux Admin"
                   >
-                    <Bell className="h-3 w-3" />
-                    Send Reminder
-                  </Button>
+                    <img
+                      src={row.payoutProofImage}
+                      alt="Payout proof"
+                      className="h-6 w-8 object-cover rounded"
+                    />
+                    <span className="text-[10px] font-semibold text-emerald-900 inline-flex items-center gap-1">
+                      <Eye className="h-3 w-3" />
+                      View Proof
+                    </span>
+                  </button>
                 )}
+
+                {["Escrow_Held", "Payable", "Overdue"].includes(
+                  row.payoutStatus
+                ) &&
+                  Number(row.hotelNetAmount) > 0 &&
+                  Number(row.finalAmount) > 0 && (
+                    <Button
+                      size="sm"
+                      variant={
+                        row.payoutStatus === "Overdue"
+                          ? "destructive"
+                          : "outline"
+                      }
+                      disabled={isSendingReminder}
+                      onClick={() => setChatRowId(row._id)}
+                      className="h-7 px-2.5 text-[11px] rounded-md gap-1"
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      {row.payoutStatus === "Overdue"
+                        ? "Contact Admin (Late)"
+                        : "Message Admin"}
+                      {row.payoutMessages?.length > 0
+                        ? ` (${row.payoutMessages.length})`
+                        : ""}
+                    </Button>
+                  )}
+
+                {row.payoutStatus === "Paid_To_Hotel" &&
+                  row.payoutMessages?.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setChatRowId(row._id)}
+                      className="h-7 px-2 text-[11px] rounded-md gap-1"
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      Chat ({row.payoutMessages.length})
+                    </Button>
+                  )}
+              </div>
             </td>
           </>
         )}
       />
 
-      <ActionPromptDialog
-        open={Boolean(reminderRow)}
-        onOpenChange={(open) => !open && setReminderRow(null)}
-        title={`Send Payout Reminder — ${reminderRow?.bookingRef || ""}`}
-        description={
-          reminderRow
-            ? `Log an official payout reminder to StayLux Admin regarding your ${reminderRow.payoutStatus
-                ?.toLowerCase()
-                .replace(/_/g, " ")} net payout of ${formatPrice(
-                reminderRow.hotelNetAmount || 0
-              )}.`
-            : ""
+      {/* Partner Payout Proof Slip Lightbox */}
+      <Dialog
+        open={Boolean(proofPreviewRow)}
+        onOpenChange={(v) => !v && setProofPreviewRow(null)}
+      >
+        <DialogContent className="max-w-2xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              StayLux Payout Proof — {proofPreviewRow?.bookingRef}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
+              Transferred Net:{" "}
+              {formatPrice(Number(proofPreviewRow?.hotelNetAmount) || 0)}
+            </span>
+            {proofPreviewRow?.payoutReference && (
+              <span className="font-mono bg-neutral-100 px-2.5 py-1 rounded-md">
+                Ref: {proofPreviewRow.payoutReference}
+              </span>
+            )}
+            {proofPreviewRow?.payoutPaidAt && (
+              <span className="text-neutral-500">
+                Date: {new Date(proofPreviewRow.payoutPaidAt).toLocaleString()}
+              </span>
+            )}
+          </div>
+          {proofPreviewRow?.payoutProofNote && (
+            <p className="text-xs bg-neutral-50 border rounded-lg px-3 py-2 text-neutral-700">
+              <strong>Admin Note:</strong> {proofPreviewRow.payoutProofNote}
+            </p>
+          )}
+          {proofPreviewRow?.payoutProofImage && (
+            <img
+              src={proofPreviewRow.payoutProofImage}
+              alt="StayLux bank transfer payout proof"
+              className="w-full max-h-[60vh] object-contain rounded-xl border"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Late Payment Communication With StayLux Admin */}
+      <PayoutCommunicationDialog
+        open={Boolean(chatRow)}
+        onOpenChange={(open) => !open && setChatRowId(null)}
+        role="partner"
+        booking={chatRow}
+        netAmountFormatted={
+          chatRow ? formatPrice(Number(chatRow.hotelNetAmount) || 0) : ""
         }
-        tone={reminderRow?.payoutStatus === "Overdue" ? "danger" : "warning"}
-        inputType="textarea"
-        inputLabel="Note to StayLux Finance Admin (Optional)"
-        inputPlaceholder="Add a message or bank transfer reference note..."
-        initialValue={
-          reminderRow
-            ? `Please transfer net payout for ${reminderRow.bookingRef} to our registered bank account.`
-            : ""
-        }
-        required={false}
-        confirmLabel="Send Reminder to Admin"
-        isSubmitting={isSendingReminder}
-        onConfirm={handleConfirmReminder}
+        adminWhatsappDigits={adminWhatsappDigits}
+        isSending={isSendingReminder}
+        onSendMessage={handleSendMessageToAdmin}
       />
     </div>
   );

@@ -45,7 +45,20 @@ export const bookingsApi = baseApi.injectEndpoints({
         method: "POST",
         body: { paymentReference, paymentProofImage },
       }),
-      invalidatesTags: ["Bookings", "AdminStats"],
+      invalidatesTags: ["Bookings", "AdminStats", "Availability"],
+    }),
+    rejectPaymentProofAdmin: builder.mutation({
+      query: ({ id, reason }) => ({
+        url: `bookings/${id}/reject-slip`,
+        method: "PATCH",
+        body: { reason },
+      }),
+      invalidatesTags: [
+        "Bookings",
+        "AdminStats",
+        "PartnerBookings",
+        "Availability",
+      ],
     }),
     cancelBooking: builder.mutation({
       query: (booking) => ({
@@ -62,6 +75,13 @@ export const bookingsApi = baseApi.injectEndpoints({
         "PartnerFinance",
         "PartnerStats",
       ],
+    }),
+    deleteOldBookingUser: builder.mutation({
+      query: (id) => ({
+        url: `bookings/user/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Bookings"],
     }),
     updateBookingStatusAdmin: builder.mutation({
       query: ({ id, ...body }) => ({
@@ -113,7 +133,9 @@ export const {
   useValidatePromoMutation,
   useCreateBookingMutation,
   useSubmitPaymentProofMutation,
+  useRejectPaymentProofAdminMutation,
   useCancelBookingMutation,
+  useDeleteOldBookingUserMutation,
   useUpdateBookingStatusAdminMutation,
   useMarkBookingRefundedAdminMutation,
   useDeleteBookingAdminMutation,

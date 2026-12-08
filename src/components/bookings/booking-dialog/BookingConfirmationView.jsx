@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Building2,
   CheckCircle2,
   Clock,
   Copy,
-  Mail,
   MessageCircle,
+  RotateCcw,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSubmitPaymentProofMutation } from "@/lib/api";
 import { compressImageFile } from "@/lib/imageUtils";
+import { formatHoldExpiry } from "@/lib/dateUtils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -26,16 +27,20 @@ export default function BookingConfirmationView({
   const [paymentRef, setPaymentRef] = useState("");
   const [slipPreview, setSlipPreview] = useState("");
   const [proofSubmitted, setProofSubmitted] = useState(false);
+  const [isReplacingSlip, setIsReplacingSlip] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const booking = confirmedOrder.booking || {};
   const bank = confirmedOrder.bankDetails || {};
   const holdHours = confirmedOrder.paymentHoldHours || 12;
   const freeCancelDays = confirmedOrder.freeCancellationDays ?? 7;
-  const adminEmail = confirmedOrder.adminSupportEmail || "support@staylux.com";
   const bookingRef = booking.bookingRef || booking._id;
-  const expiresAt = booking.paymentExpiresAt
-    ? new Date(booking.paymentExpiresAt).toLocaleString()
-    : `within ${holdHours} hours`;
+  const expiryInfo = formatHoldExpiry(booking.paymentExpiresAt, nowMs);
 
   const copyValue = (label, value) => {
     if (!value) return;
@@ -57,8 +62,10 @@ export default function BookingConfirmationView({
 
   const handleSubmitProof = async (e) => {
     e.preventDefault();
-    if (!paymentRef.trim() && !slipPreview) {
-      toast.error("Enter your bank transfer reference or attach your slip image");
+    if (!slipPreview) {
+      toast.error(
+        "Bank transfer slip image is required. Please upload a photo or screenshot of your transfer receipt."
+      );
       return;
     }
     try {
@@ -67,54 +74,66 @@ export default function BookingConfirmationView({
         paymentReference: paymentRef.trim(),
         paymentProofImage: slipPreview,
       }).unwrap();
+      const wasReplace = isReplacingSlip;
       setProofSubmitted(true);
+      setIsReplacingSlip(false);
       toast.success(
-        "Payment proof sent! StayLux Admin will verify and email your confirmation."
+        wasReplace
+          ? "Updated bank slip submitted! StayLux Admin will verify shortly."
+          : "Payment proof sent! StayLux Admin will verify and email your confirmation."
       );
     } catch (err) {
       toast.error(err?.data?.message || "Failed to submit payment proof");
     }
   };
 
-  const mailtoSubject = encodeURIComponent(
-    `Bank Transfer Payment Proof — ${bookingRef}`
-  );
-  const mailtoBody = encodeURIComponent(
-    `Hello StayLux Admin,\n\nI have completed the bank transfer for booking ${bookingRef}.\nProperty: ${
-      hotel?.name || ""
-    }\nAmount: $${confirmedOrder.totalPrice} USD\nTransfer Reference: ${
-      paymentRef || "(attach receipt)"
-    }\n\nPlease confirm my reservation once verified.`
-  );
+  const showUploadForm = !proofSubmitted || isReplacingSlip;
 
   return (
     <div className="py-3 px-2 space-y-5 max-w-2xl mx-auto">
       <div className="text-center space-y-2">
         <div className="w-14 h-14 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-          {proofSubmitted ? (
+          {proofSubmitted && !isReplacingSlip ? (
             <CheckCircle2 className="h-8 w-8 text-emerald-600" />
           ) : (
             <Building2 className="h-7 w-7" />
           )}
         </div>
         <h3 className="text-2xl font-bold">
-          {proofSubmitted
+          {proofSubmitted && !isReplacingSlip
             ? "Payment Proof Submitted — Under Admin Review"
+            : isReplacingSlip
+            ? "Replace / Resubmit Bank Transfer Slip"
             : "Room Held — Complete Bank Transfer"}
         </h3>
         <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
           <Badge variant="outline" className="font-mono text-xs px-2.5 py-1">
             Ref: {bookingRef}
           </Badge>
-          <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100 gap-1">
+          <Badge
+            className={
+              expiryInfo.isExpired
+                ? "bg-red-100 text-red-900 hover:bg-red-100 gap-1"
+                : "bg-amber-100 text-amber-900 hover:bg-amber-100 gap-1"
+            }
+          >
             <Clock className="h-3.5 w-3.5" />
-            Hold expires: {expiresAt}
+            {expiryInfo.formatted
+              ? `Hold expires: ${expiryInfo.formatted}${
+                  expiryInfo.remainingLabel
+                    ? ` (${expiryInfo.remainingLabel})`
+                    : ""
+                }`
+              : `Hold expires within ${holdHours} hours`}
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground max-w-lg mx-auto">
           Your room is automatically reserved for{" "}
-          <strong>{holdHours} hours</strong>. Your official confirmation email
-          will be sent once StayLux Admin manually verifies your bank transfer.
+          <strong>{holdHours} hours</strong> (shown in your local timezone
+          {expiryInfo.timeZone ? `: ${expiryInfo.timeZone}` : ""}). If you
+          upload the wrong slip, you can replace or resubmit it within{" "}
+          <strong>{holdHours} hours</strong>; otherwise, the booking will be
+          canceled automatically.
         </p>
       </div>
 
@@ -205,8 +224,8 @@ export default function BookingConfirmationView({
           </div>
         ) : (
           <p className="text-xs text-amber-900 bg-white rounded-xl p-3 border border-amber-200">
-            Contact StayLux Admin via WhatsApp or Email below to receive bank
-            transfer account details for reference <strong>{bookingRef}</strong>.
+            Contact StayLux Admin via WhatsApp below to receive bank transfer
+            account details for reference <strong>{bookingRef}</strong>.
           </p>
         )}
 
@@ -217,15 +236,30 @@ export default function BookingConfirmationView({
         )}
       </div>
 
-      {/* Submit Proof In-App */}
-      {!proofSubmitted && (
+      {/* Option 1: Submit or Replace Proof In-App */}
+      {showUploadForm ? (
         <form
           onSubmit={handleSubmitProof}
           className="rounded-2xl border bg-white p-4 space-y-3"
         >
-          <p className="text-xs font-bold uppercase tracking-wider text-neutral-700">
-            Option 1: Submit Bank Slip / Transfer Reference Here
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-neutral-700">
+              {isReplacingSlip
+                ? "Option 1: Resubmit Corrected Bank Slip / Transfer Reference"
+                : "Option 1: Submit Bank Slip / Transfer Reference Here"}
+            </p>
+            {isReplacingSlip && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsReplacingSlip(false)}
+                className="h-6 text-xs px-2"
+              >
+                Cancel
+              </Button>
+            )}
+          </div>
           <div className="grid sm:grid-cols-2 gap-2.5">
             <Input
               value={paymentRef}
@@ -233,9 +267,13 @@ export default function BookingConfirmationView({
               placeholder="Bank transfer reference / receipt #"
               className="h-9 text-sm"
             />
-            <label className="flex items-center justify-center gap-2 h-9 px-3 rounded-md border border-dashed border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+            <label className="flex items-center justify-center gap-2 h-9 px-3 rounded-md border border-dashed border-amber-400 bg-amber-50/40 text-xs font-medium text-neutral-800 hover:bg-amber-50 cursor-pointer">
               <Upload className="h-3.5 w-3.5 text-amber-600" />
-              <span>{slipPreview ? "Slip Attached ✓" : "Attach Bank Slip (Optional)"}</span>
+              <span>
+                {slipPreview
+                  ? "Slip Attached ✓ (Click to Change)"
+                  : "Upload Bank Slip Image * (Required)"}
+              </span>
               <input
                 type="file"
                 accept="image/*"
@@ -244,6 +282,28 @@ export default function BookingConfirmationView({
               />
             </label>
           </div>
+          {slipPreview && (
+            <div className="flex items-center gap-3 p-2 rounded-lg border bg-neutral-50">
+              <img
+                src={slipPreview}
+                alt="Selected bank slip preview"
+                className="h-14 w-20 object-cover rounded border"
+              />
+              <div className="text-xs text-neutral-600 flex-1">
+                <p className="font-semibold text-neutral-800">Slip ready to upload</p>
+                <p>Double-check the reference and amount before submitting.</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setSlipPreview("")}
+                className="h-7 text-xs text-red-600 hover:text-red-700"
+              >
+                Remove
+              </Button>
+            </div>
+          )}
           <Button
             type="submit"
             disabled={isUploading}
@@ -251,15 +311,40 @@ export default function BookingConfirmationView({
           >
             {isUploading
               ? "Submitting Proof..."
+              : isReplacingSlip
+              ? "Resubmit Updated Bank Slip"
               : "Submit Payment Proof to StayLux Admin"}
           </Button>
         </form>
+      ) : (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-emerald-950 space-y-0.5">
+            <p className="font-bold">Bank slip received by StayLux Admin</p>
+            <p className="text-emerald-800">
+              Uploaded the wrong slip or image? You can replace it anytime
+              within your {holdHours}-hour window before verification.
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setSlipPreview("");
+              setIsReplacingSlip(true);
+            }}
+            className="shrink-0 bg-white border-emerald-300 text-emerald-900 hover:bg-emerald-100 gap-1.5 text-xs"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Replace / Resubmit Slip
+          </Button>
+        </div>
       )}
 
-      {/* Confirm via Admin WhatsApp or Admin Email */}
+      {/* Option 2: Confirm via StayLux Admin WhatsApp Only */}
       <div className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-wider text-neutral-500 text-center">
-          Or Confirm Your Bank Transfer Directly With StayLux Admin
+          Option 2: Send Your Bank Slip via StayLux Admin WhatsApp
         </p>
         <div className="flex flex-wrap gap-2.5 justify-center">
           {confirmedOrder.adminWhatsappUrl && (
@@ -277,12 +362,6 @@ export default function BookingConfirmationView({
               </a>
             </Button>
           )}
-          <Button asChild variant="outline" className="gap-2">
-            <a href={`mailto:${adminEmail}?subject=${mailtoSubject}&body=${mailtoBody}`}>
-              <Mail className="h-4 w-4" />
-              Send Receipt via Email
-            </a>
-          </Button>
           <Button variant="secondary" onClick={onViewBookings}>
             View in My Bookings
           </Button>

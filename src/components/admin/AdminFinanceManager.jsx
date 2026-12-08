@@ -4,13 +4,16 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Eye,
   Landmark,
+  MessageSquare,
 } from "lucide-react";
 import {
   useGetAdminFinanceSummaryQuery,
   useUpdateHotelCommissionRateMutation,
   useSettleSingleBookingCommissionMutation,
   useSettleHotelDueCommissionsMutation,
+  useReplyPartnerPayoutMessageAdminMutation,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { KpiRowSkeleton, TableSkeleton } from "@/components/common/skeletons";
@@ -19,8 +22,16 @@ import {
   FilamentTable,
 } from "@/components/portal/FilamentTable";
 import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
+import PartnerPayoutProofDialog from "@/components/admin/PartnerPayoutProofDialog";
+import PayoutCommunicationDialog from "@/components/portal/PayoutCommunicationDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const PAYOUT_TONE = {
   Pending_Payment: "neutral",
@@ -40,10 +51,17 @@ export default function AdminFinanceManager({ onOpenBankSettings }) {
   const [ledgerFilter, setLedgerFilter] = useState("ALL");
   const [promptConfig, setPromptConfig] = useState(null);
   const [isPromptSubmitting, setIsPromptSubmitting] = useState(false);
+  const [payoutModalState, setPayoutModalState] = useState(null);
+  const [proofPreviewRow, setProofPreviewRow] = useState(null);
+  const [chatRowId, setChatRowId] = useState(null);
 
   const [updateHotelRate] = useUpdateHotelCommissionRateMutation();
-  const [settleSingle] = useSettleSingleBookingCommissionMutation();
-  const [settleHotelDue] = useSettleHotelDueCommissionsMutation();
+  const [settleSingle, { isLoading: isSettlingSingle }] =
+    useSettleSingleBookingCommissionMutation();
+  const [settleHotelDue, { isLoading: isSettlingBatch }] =
+    useSettleHotelDueCommissionsMutation();
+  const [replyPartnerMsg, { isLoading: isReplyingMsg }] =
+    useReplyPartnerPayoutMessageAdminMutation();
 
   const handleEditHotelRate = (hotel) => {
     setPromptConfig({
@@ -81,66 +99,76 @@ export default function AdminFinanceManager({ onOpenBankSettings }) {
 
   const handleSettleHotelPayouts = (hotel) => {
     const owed = (hotel.payoutPayable || 0) + (hotel.payoutOverdue || 0);
-    setPromptConfig({
-      title: `Send Hotel Payout — ${hotel.hotelName}`,
-      description: `Record your bank transfer of ${formatPrice(
+    setPayoutModalState({
+      mode: "hotel",
+      hotel,
+      title: `Send Hotel Payout & Proof — ${hotel.hotelName}`,
+      description: `Upload your bank transfer proof for ${formatPrice(
         owed
-      )} net payout to ${hotel.hotelName}. All payable/overdue bookings for this property will be marked as Paid to Hotel.`,
-      tone: "success",
-      inputType: "text",
-      inputLabel: "Bank Transfer Reference",
-      inputPlaceholder: "PAYOUT-2026-12-08",
-      initialValue: `PAYOUT-${new Date().toISOString().slice(0, 10)}`,
-      required: true,
-      confirmLabel: "Confirm Payout Sent",
-      onConfirm: async (ref) => {
-        setIsPromptSubmitting(true);
-        try {
-          const res = await settleHotelDue({
-            hotelId: hotel.hotelId,
-            payoutReference: ref.trim(),
-          }).unwrap();
-          toast.success(res.message || "Hotel payouts marked transferred!");
-          setPromptConfig(null);
-        } catch (err) {
-          toast.error(err?.data?.message || "Failed to settle hotel payouts");
-        } finally {
-          setIsPromptSubmitting(false);
-        }
-      },
+      )} net payout to ${hotel.hotelName}. All payable/overdue bookings for this property will be marked Paid to Hotel and the partner will be notified by email.`,
+      hotelName: hotel.hotelName,
+      netAmountFormatted: formatPrice(owed),
+      bankDetails: hotel.payoutBankDetails,
+      defaultReference: `PAYOUT-${new Date().toISOString().slice(0, 10)}`,
+      existingProofImage: "",
+      existingNote: "",
     });
   };
 
   const handleSettleSingleBooking = (row) => {
-    setPromptConfig({
-      title: `Mark Booking Payout Sent — ${row.bookingRef}`,
-      description: `Confirm transfer of ${formatPrice(
+    setPayoutModalState({
+      mode: "single",
+      row,
+      title:
+        row.payoutStatus === "Paid_To_Hotel"
+          ? `Update Payout Proof — ${row.bookingRef}`
+          : `Confirm Partner Payout & Proof — ${row.bookingRef}`,
+      description: `Upload your bank transfer proof slip for ${formatPrice(
         row.hotelNetAmount
-      )} net payout to ${row.hotelName} for booking ${row.bookingRef}.`,
-      tone: "success",
-      inputType: "text",
-      inputLabel: "Bank Transfer Reference",
-      inputPlaceholder: `PAYOUT-${row.bookingRef}`,
-      initialValue: `PAYOUT-${row.bookingRef}`,
-      required: true,
-      confirmLabel: "Mark Paid to Hotel",
-      onConfirm: async (ref) => {
-        setIsPromptSubmitting(true);
-        try {
-          await settleSingle({
-            id: row._id,
-            payoutStatus: "Paid_To_Hotel",
-            payoutReference: ref.trim(),
-          }).unwrap();
-          toast.success(`Marked ${row.bookingRef} hotel payout as transferred`);
-          setPromptConfig(null);
-        } catch (err) {
-          toast.error(err?.data?.message || "Failed to mark payout sent");
-        } finally {
-          setIsPromptSubmitting(false);
-        }
-      },
+      )} net payout to ${row.hotelName}. The partner will receive an automated email and can inspect this slip in their dashboard.`,
+      hotelName: row.hotelName,
+      netAmountFormatted: formatPrice(row.hotelNetAmount),
+      bankDetails: row.partnerPayoutBankDetails,
+      defaultReference: row.payoutReference || `PAYOUT-${row.bookingRef}`,
+      existingProofImage: row.payoutProofImage || "",
+      existingNote: row.payoutProofNote || "",
     });
+  };
+
+  const handleSubmitPayoutProof = async ({
+    payoutReference,
+    payoutProofImage,
+    payoutProofNote,
+  }) => {
+    if (!payoutModalState) return;
+    try {
+      if (payoutModalState.mode === "hotel") {
+        const res = await settleHotelDue({
+          hotelId: payoutModalState.hotel.hotelId,
+          payoutReference,
+          payoutProofImage,
+          payoutProofNote,
+        }).unwrap();
+        toast.success(
+          res.message || "Hotel payouts confirmed with proof and partner emailed!"
+        );
+      } else {
+        const res = await settleSingle({
+          id: payoutModalState.row._id,
+          payoutStatus: "Paid_To_Hotel",
+          payoutReference,
+          payoutProofImage,
+          payoutProofNote,
+        }).unwrap();
+        toast.success(
+          res.message ||
+            `Confirmed ${payoutModalState.row.bookingRef} payout with proof!`
+        );
+      }
+      setPayoutModalState(null);
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to confirm hotel payout");
+    }
   };
 
   if (isLoading) {
@@ -155,6 +183,24 @@ export default function AdminFinanceManager({ onOpenBankSettings }) {
   const totals = data?.totals || {};
   const hotels = data?.hotels || [];
   const ledger = data?.ledger || [];
+  const chatRow = chatRowId
+    ? ledger.find((r) => r._id === chatRowId) || null
+    : null;
+
+  const handleAdminReplyPartner = async (message) => {
+    if (!chatRow) return false;
+    try {
+      const res = await replyPartnerMsg({
+        id: chatRow._id,
+        message,
+      }).unwrap();
+      toast.success(res?.message || "Reply sent to hotel partner");
+      return true;
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to send reply");
+      return false;
+    }
+  };
 
   const filteredHotels = hotels.filter((h) => {
     const q = hotelSearch.trim().toLowerCase();
@@ -497,20 +543,54 @@ export default function AdminFinanceManager({ onOpenBankSettings }) {
               )}
             </td>
             <td className="px-4 py-3.5 text-right whitespace-nowrap">
-              {["Escrow_Held", "Payable", "Overdue"].includes(
-                row.payoutStatus
-              ) &&
-                Number(row.hotelNetAmount) > 0 &&
-                Number(row.finalAmount) > 0 && (
+              <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                {row.payoutProofImage && (
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => handleSettleSingleBooking(row)}
-                    className="h-7 px-2.5 text-[11px] rounded-md"
+                    onClick={() => setProofPreviewRow(row)}
+                    className="h-7 px-2 text-[11px] rounded-md border-emerald-200 text-emerald-800 hover:bg-emerald-50 gap-1"
                   >
-                    Mark Sent
+                    <Eye className="h-3 w-3" />
+                    Proof
                   </Button>
                 )}
+                {(row.payoutMessages?.length > 0 ||
+                  row.payoutReminderCount > 0) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setChatRowId(row._id)}
+                    className="h-7 px-2 text-[11px] rounded-md border-red-300 bg-red-50 text-red-800 hover:bg-red-100 gap-1"
+                  >
+                    <MessageSquare className="h-3 w-3" />
+                    Reply ({row.payoutMessages?.length || row.payoutReminderCount})
+                  </Button>
+                )}
+                {["Escrow_Held", "Payable", "Overdue"].includes(
+                  row.payoutStatus
+                ) &&
+                  Number(row.hotelNetAmount) > 0 &&
+                  Number(row.finalAmount) > 0 && (
+                    <Button
+                      size="sm"
+                      onClick={() => handleSettleSingleBooking(row)}
+                      className="h-7 px-2.5 text-[11px] rounded-md bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      Send Proof
+                    </Button>
+                  )}
+                {row.payoutStatus === "Paid_To_Hotel" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleSettleSingleBooking(row)}
+                    className="h-7 px-2 text-[11px] rounded-md"
+                  >
+                    Update
+                  </Button>
+                )}
+              </div>
             </td>
           </>
         )}
@@ -521,6 +601,69 @@ export default function AdminFinanceManager({ onOpenBankSettings }) {
         onOpenChange={(open) => !open && setPromptConfig(null)}
         isSubmitting={isPromptSubmitting}
         {...(promptConfig || {})}
+      />
+
+      <PartnerPayoutProofDialog
+        open={Boolean(payoutModalState)}
+        onOpenChange={(open) => !open && setPayoutModalState(null)}
+        title={payoutModalState?.title}
+        description={payoutModalState?.description}
+        hotelName={payoutModalState?.hotelName}
+        netAmountFormatted={payoutModalState?.netAmountFormatted}
+        bankDetails={payoutModalState?.bankDetails}
+        defaultReference={payoutModalState?.defaultReference}
+        existingProofImage={payoutModalState?.existingProofImage}
+        existingNote={payoutModalState?.existingNote}
+        isSubmitting={isSettlingSingle || isSettlingBatch}
+        onSubmit={handleSubmitPayoutProof}
+      />
+
+      <Dialog
+        open={Boolean(proofPreviewRow)}
+        onOpenChange={(v) => !v && setProofPreviewRow(null)}
+      >
+        <DialogContent className="max-w-2xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              Partner Payout Proof — {proofPreviewRow?.bookingRef}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
+              Paid to {proofPreviewRow?.hotelName}:{" "}
+              {formatPrice(Number(proofPreviewRow?.hotelNetAmount) || 0)}
+            </span>
+            {proofPreviewRow?.payoutReference && (
+              <span className="font-mono bg-neutral-100 px-2.5 py-1 rounded-md">
+                Ref: {proofPreviewRow.payoutReference}
+              </span>
+            )}
+          </div>
+          {proofPreviewRow?.payoutProofNote && (
+            <p className="text-xs bg-neutral-50 border rounded-lg px-3 py-2 text-neutral-700">
+              <strong>Note:</strong> {proofPreviewRow.payoutProofNote}
+            </p>
+          )}
+          {proofPreviewRow?.payoutProofImage && (
+            <img
+              src={proofPreviewRow.payoutProofImage}
+              alt="Partner payout transfer proof"
+              className="w-full max-h-[60vh] object-contain rounded-xl border"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <PayoutCommunicationDialog
+        open={Boolean(chatRow)}
+        onOpenChange={(open) => !open && setChatRowId(null)}
+        role="admin"
+        booking={chatRow}
+        netAmountFormatted={
+          chatRow ? formatPrice(Number(chatRow.hotelNetAmount) || 0) : ""
+        }
+        isSending={isReplyingMsg}
+        onSendMessage={handleAdminReplyPartner}
       />
     </div>
   );

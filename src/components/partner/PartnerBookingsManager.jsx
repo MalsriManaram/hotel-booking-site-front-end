@@ -1,11 +1,29 @@
 import { useState } from "react";
-import { ShieldCheck, Clock, Lock } from "lucide-react";
-import { useGetPartnerBookingsQuery } from "@/lib/api";
+import { toast } from "sonner";
+import {
+  Clock,
+  Eye,
+  Lock,
+  MessageSquare,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  useGetPartnerBookingsQuery,
+  useSendPartnerPayoutReminderMutation,
+} from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
+import PayoutCommunicationDialog from "@/components/portal/PayoutCommunicationDialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const STATUS_TONE = {
   Pending_Payment: "warning",
@@ -44,9 +62,32 @@ export default function PartnerBookingsManager() {
   const { formatPrice } = useCurrency();
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [proofPreviewBooking, setProofPreviewBooking] = useState(null);
+  const [chatBookingId, setChatBookingId] = useState(null);
 
   const { data, isLoading, isError, refetch } = useGetPartnerBookingsQuery();
+  const [sendReminder, { isLoading: isSendingReminder }] =
+    useSendPartnerPayoutReminderMutation();
   const bookings = data?.bookings || [];
+  const adminWhatsappDigits = data?.adminWhatsappDigits || "";
+  const chatBooking = chatBookingId
+    ? bookings.find((b) => b._id === chatBookingId) || null
+    : null;
+
+  const handleSendMessageToAdmin = async (note) => {
+    if (!chatBooking) return false;
+    try {
+      const res = await sendReminder({
+        id: chatBooking._id,
+        note,
+      }).unwrap();
+      toast.success(res.message || "Message sent to StayLux Admin");
+      return true;
+    } catch (err) {
+      toast.error(err?.data?.message || "Could not send message to Admin");
+      return false;
+    }
+  };
 
   const pendingCount = bookings.filter((b) =>
     ["Pending_Payment", "Pending_Confirmation"].includes(b.status)
@@ -110,9 +151,10 @@ export default function PartnerBookingsManager() {
   ];
 
   return (
-    <FilamentTable
-      title="Verified Reservations"
-      description="Read-only schedule of guest stays coordinated by StayLux Admin, with your exact net payout per booking."
+    <>
+      <FilamentTable
+        title="Verified Reservations"
+        description="Read-only schedule of guest stays coordinated by StayLux Admin, with your exact net payout, payment proof, and Admin communication."
       banner={
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
           <Lock className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
@@ -212,7 +254,7 @@ export default function PartnerBookingsManager() {
             </td>
 
             <td className="px-4 py-3.5 text-right whitespace-nowrap">
-              <div className="inline-flex flex-col items-end gap-1">
+              <div className="inline-flex flex-col items-end gap-1.5">
                 <FilamentBadge tone={PAYOUT_TONE[b.payoutStatus] || "neutral"}>
                   {(b.payoutStatus || "Pending_Payment").replace(/_/g, " ")}
                 </FilamentBadge>
@@ -224,11 +266,116 @@ export default function PartnerBookingsManager() {
                       Due {formatSafeDate(b.payoutDueDate)}
                     </span>
                   )}
+                {b.payoutReference && (
+                  <span className="text-[10px] font-mono text-emerald-700">
+                    Ref: {b.payoutReference}
+                  </span>
+                )}
+                {b.payoutProofImage && (
+                  <button
+                    type="button"
+                    onClick={() => setProofPreviewBooking(b)}
+                    className="inline-flex items-center gap-1.5 p-0.5 pr-2 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 transition-colors"
+                    title="Inspect StayLux Admin payout proof"
+                  >
+                    <img
+                      src={b.payoutProofImage}
+                      alt="Payout proof"
+                      className="h-6 w-8 object-cover rounded"
+                    />
+                    <span className="text-[10px] font-semibold text-emerald-900 inline-flex items-center gap-1">
+                      <Eye className="h-3 w-3" />
+                      Payout Proof
+                    </span>
+                  </button>
+                )}
+                {["Escrow_Held", "Payable", "Overdue"].includes(
+                  b.payoutStatus
+                ) &&
+                  netAmt > 0 &&
+                  finalAmt > 0 && (
+                    <Button
+                      size="sm"
+                      variant={
+                        b.payoutStatus === "Overdue" ? "destructive" : "outline"
+                      }
+                      onClick={() => setChatBookingId(b._id)}
+                      className="h-6 px-2 text-[10px] rounded-md gap-1"
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      {b.payoutStatus === "Overdue"
+                        ? "Contact Admin (Late)"
+                        : "Message Admin"}
+                      {b.payoutMessages?.length > 0
+                        ? ` (${b.payoutMessages.length})`
+                        : ""}
+                    </Button>
+                  )}
               </div>
             </td>
           </>
         );
       }}
-    />
+      />
+
+      {/* Payout Proof Lightbox */}
+      <Dialog
+        open={Boolean(proofPreviewBooking)}
+        onOpenChange={(v) => !v && setProofPreviewBooking(null)}
+      >
+        <DialogContent className="max-w-2xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              StayLux Payout Proof — {proofPreviewBooking?.bookingRef}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
+              Transferred Net:{" "}
+              {formatPrice(Number(proofPreviewBooking?.hotelNetAmount) || 0)}
+            </span>
+            {proofPreviewBooking?.payoutReference && (
+              <span className="font-mono bg-neutral-100 px-2.5 py-1 rounded-md">
+                Ref: {proofPreviewBooking.payoutReference}
+              </span>
+            )}
+            {proofPreviewBooking?.payoutPaidAt && (
+              <span className="text-neutral-500">
+                Date:{" "}
+                {new Date(proofPreviewBooking.payoutPaidAt).toLocaleString()}
+              </span>
+            )}
+          </div>
+          {proofPreviewBooking?.payoutProofNote && (
+            <p className="text-xs bg-neutral-50 border rounded-lg px-3 py-2 text-neutral-700">
+              <strong>Admin Note:</strong> {proofPreviewBooking.payoutProofNote}
+            </p>
+          )}
+          {proofPreviewBooking?.payoutProofImage && (
+            <img
+              src={proofPreviewBooking.payoutProofImage}
+              alt="StayLux payout proof"
+              className="w-full max-h-[60vh] object-contain rounded-xl border"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Late Payment Communication With StayLux Admin */}
+      <PayoutCommunicationDialog
+        open={Boolean(chatBooking)}
+        onOpenChange={(open) => !open && setChatBookingId(null)}
+        role="partner"
+        booking={chatBooking}
+        netAmountFormatted={
+          chatBooking
+            ? formatPrice(Number(chatBooking.hotelNetAmount) || 0)
+            : ""
+        }
+        adminWhatsappDigits={adminWhatsappDigits}
+        isSending={isSendingReminder}
+        onSendMessage={handleSendMessageToAdmin}
+      />
+    </>
   );
 }
