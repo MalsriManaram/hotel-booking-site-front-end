@@ -82,7 +82,12 @@ export const partnersApi = baseApi.injectEndpoints({
         method: "PATCH",
         body: { reason },
       }),
-      invalidatesTags: ["PartnerApplications", "AdminStats"],
+      invalidatesTags: [
+        "PartnerApplications",
+        "Hotels",
+        "PartnerHotels",
+        "AdminStats",
+      ],
     }),
   }),
 });

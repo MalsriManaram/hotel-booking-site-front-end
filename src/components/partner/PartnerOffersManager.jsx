@@ -7,13 +7,26 @@ import {
   useUpdatePartnerOfferMutation,
   useDeletePartnerOfferMutation,
 } from "@/lib/api";
-import { Card, CardContent } from "@/components/ui/card";
-import { CardsGridSkeleton } from "@/components/common/skeletons";
+import { Card } from "@/components/ui/card";
+import {
+  FilamentBadge,
+  FilamentTable,
+} from "@/components/portal/FilamentTable";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +50,8 @@ export default function PartnerOffersManager({ hotels = [] }) {
   const [deleteOffer] = useDeletePartnerOfferMutation();
 
   const offers = data?.offers || [];
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
@@ -156,7 +171,6 @@ export default function PartnerOffersManager({ hotels = [] }) {
   };
 
   const handleDelete = async (offer) => {
-    if (!window.confirm(`Delete promo code ${offer.code}?`)) return;
     try {
       await deleteOffer(offer._id).unwrap();
       toast.success(`Deleted ${offer.code}`);
@@ -165,94 +179,145 @@ export default function PartnerOffersManager({ hotels = [] }) {
     }
   };
 
+  const activeCount = offers.filter((o) => o.isActive).length;
+  const pausedCount = offers.length - activeCount;
+  const filteredOffers = offers.filter((o) => {
+    if (statusFilter === "active" && !o.isActive) return false;
+    if (statusFilter === "paused" && o.isActive) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return [o.code, o.title, o.subtitle, o.hotelId?.name]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  });
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <p className="text-sm text-muted-foreground">
-          Create promo codes exclusively for your own hotel(s). Guests see them
-          automatically on your property page, inside the Booking Dialog, and on
-          the StayLux Offers page.
-        </p>
-        <Button onClick={openCreate} className="gap-1.5 shrink-0">
-          <Plus className="h-4 w-4" /> New Hotel Offer
-        </Button>
-      </div>
-
-      {isLoading ? (
-        <CardsGridSkeleton count={4} columns={2} heightClass="h-44" />
-      ) : offers.length === 0 ? (
-        <Card className="p-8 text-center rounded-2xl border-dashed">
-          <p className="text-muted-foreground">
-            You haven&apos;t created any hotel-exclusive offers yet.
-          </p>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {offers.map((offer) => (
-            <Card key={offer._id} className="rounded-2xl shadow-xs">
-              <CardContent className="p-5 flex flex-col justify-between gap-4 h-full">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono font-bold text-sm bg-neutral-950 text-amber-300 px-2.5 py-1 rounded-md">
-                        {offer.code}
-                      </span>
-                      <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-                        {offer.discountPercent}% OFF
-                      </Badge>
-                      <Badge variant="outline" className="text-[11px]">
-                        {offer.hotelId?.name || "My Hotel"}
-                      </Badge>
-                    </div>
-                    <Switch
-                      checked={Boolean(offer.isActive)}
-                      onCheckedChange={() => handleToggleActive(offer)}
-                    />
-                  </div>
-                  <h3 className="font-bold text-base">{offer.title}</h3>
-                  {offer.subtitle && (
-                    <p className="text-xs text-muted-foreground">
-                      {offer.subtitle}
-                    </p>
-                  )}
-                  <div className="text-xs text-neutral-600 flex flex-wrap gap-x-3 gap-y-1">
-                    <span>Min nights: {offer.minNights || 1}</span>
-                    <span>
-                      Rooms:{" "}
-                      {offer.allowedRoomTypes?.length
-                        ? offer.allowedRoomTypes.join(", ")
-                        : "All categories"}
-                    </span>
-                    <span>
-                      Used: {offer.usedCount || 0}
-                      {offer.maxUses ? ` / ${offer.maxUses}` : ""}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-2 border-t pt-3">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openEdit(offer)}
-                    className="gap-1"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" /> Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => handleDelete(offer)}
-                    className="gap-1"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> Delete
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+      <FilamentTable
+        title="Hotel Offers & Promo Codes"
+        description="Promo codes created exclusively for your own hotel(s) appear automatically on your listing and checkout."
+        tabs={[
+          { id: "ALL", label: "All", count: offers.length },
+          { id: "active", label: "Active", count: activeCount, tone: "success" },
+          { id: "paused", label: "Paused", count: pausedCount },
+        ]}
+        activeTab={statusFilter}
+        onTabChange={setStatusFilter}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search code, title, or property..."
+        headerActions={
+          <Button
+            size="sm"
+            onClick={openCreate}
+            className="h-9 rounded-lg bg-[#081513] hover:bg-[#102924] text-white gap-1.5 text-xs font-semibold"
+          >
+            <Plus className="h-3.5 w-3.5 text-emerald-400" /> New Hotel Offer
+          </Button>
+        }
+        columns={[
+          { key: "code", label: "Promo Code & Offer" },
+          { key: "property", label: "Property" },
+          { key: "discount", label: "Discount & Rules" },
+          { key: "usage", label: "Usage" },
+          { key: "active", label: "Active" },
+          { key: "actions", label: "Actions", align: "right" },
+        ]}
+        rows={filteredOffers}
+        isLoading={isLoading}
+        emptyTitle="No hotel offers yet"
+        emptyDescription="Launch a seasonal promo code exclusive to your rooms."
+        renderRow={(offer) => (
+          <>
+            <td className="px-4 py-3.5 min-w-[200px]">
+              <span className="font-mono font-bold text-[11px] bg-neutral-950 text-amber-300 px-2 py-0.5 rounded">
+                {offer.code}
+              </span>
+              <p className="font-semibold text-neutral-950 mt-1">
+                {offer.title}
+              </p>
+              {offer.subtitle && (
+                <p className="text-[11px] text-neutral-500 truncate max-w-[220px]">
+                  {offer.subtitle}
+                </p>
+              )}
+            </td>
+            <td className="px-4 py-3.5 whitespace-nowrap">
+              <FilamentBadge tone="info">
+                {offer.hotelId?.name || "My Property"}
+              </FilamentBadge>
+            </td>
+            <td className="px-4 py-3.5 whitespace-nowrap">
+              <FilamentBadge tone="success">
+                {offer.discountPercent}% OFF
+              </FilamentBadge>
+              <p className="text-[11px] text-neutral-500 mt-1">
+                Min {offer.minNights || 1}n ·{" "}
+                {offer.allowedRoomTypes?.length
+                  ? offer.allowedRoomTypes.join(", ")
+                  : "All rooms"}
+              </p>
+            </td>
+            <td className="px-4 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">
+              {offer.usedCount || 0}
+              {offer.maxUses ? ` / ${offer.maxUses}` : " / ∞"}
+            </td>
+            <td className="px-4 py-3.5 whitespace-nowrap">
+              <Switch
+                checked={Boolean(offer.isActive)}
+                onCheckedChange={() => handleToggleActive(offer)}
+              />
+            </td>
+            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+              <div className="inline-flex items-center justify-end gap-1.5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => openEdit(offer)}
+                  className="h-7 w-7 p-0 rounded-md text-neutral-600 hover:text-neutral-950"
+                  title="Edit offer"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0 rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
+                      title="Delete offer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        Delete promo code {offer.code}?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Guests will no longer be able to apply this code when
+                        booking your rooms.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => handleDelete(offer)}
+                        className="bg-red-600 hover:bg-red-700 text-white"
+                      >
+                        Delete Offer
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </td>
+          </>
+        )}
+      />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">

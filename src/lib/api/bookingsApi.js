@@ -35,6 +35,7 @@ export const bookingsApi = baseApi.injectEndpoints({
         "Bookings",
         "AdminStats",
         "PartnerBookings",
+        "PartnerStats",
         { type: "Availability", id: arg.hotelId },
       ],
     }),
@@ -59,6 +60,7 @@ export const bookingsApi = baseApi.injectEndpoints({
         "AdminFinance",
         "PartnerBookings",
         "PartnerFinance",
+        "PartnerStats",
       ],
     }),
     updateBookingStatusAdmin: builder.mutation({
@@ -74,6 +76,7 @@ export const bookingsApi = baseApi.injectEndpoints({
         "AdminFinance",
         "PartnerBookings",
         "PartnerFinance",
+        "PartnerStats",
       ],
     }),
     markBookingRefundedAdmin: builder.mutation({
@@ -96,6 +99,7 @@ export const bookingsApi = baseApi.injectEndpoints({
         "AdminFinance",
         "PartnerBookings",
         "PartnerFinance",
+        "PartnerStats",
       ],
     }),
   }),

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  AlertCircle,
   Check,
   CheckCircle2,
   Copy,
@@ -16,10 +15,11 @@ import {
   useReviewPartnerApplicationMutation,
   useRevokePartnerAccessMutation,
 } from "@/lib/api";
-import { BookingListSkeleton } from "@/components/common/skeletons";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  FilamentBadge,
+  FilamentTable,
+} from "@/components/portal/FilamentTable";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -41,6 +41,12 @@ const EMPTY_MANUAL_FORM = {
   notes: "",
 };
 
+const APP_STATUS_TONE = {
+  approved: { tone: "success", label: "Approved" },
+  pending: { tone: "warning", label: "Pending Review" },
+  rejected: { tone: "danger", label: "Rejected" },
+};
+
 export default function AdminPartnersManager() {
   const { data, isLoading, isError, refetch } =
     useGetAdminPartnerApplicationsQuery();
@@ -49,6 +55,7 @@ export default function AdminPartnersManager() {
   const [reviewApp] = useReviewPartnerApplicationMutation();
   const [revokeAccess] = useRevokePartnerAccessMutation();
   const [filter, setFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [manualForm, setManualForm] = useState(EMPTY_MANUAL_FORM);
@@ -56,9 +63,32 @@ export default function AdminPartnersManager() {
   const [copiedOtp, setCopiedOtp] = useState(false);
 
   const apps = data?.applications || [];
-  const filtered = apps.filter((a) =>
-    filter === "ALL" ? true : a.status === filter
+  const counts = apps.reduce(
+    (acc, a) => {
+      const st = a.status || "pending";
+      acc[st] = (acc[st] || 0) + 1;
+      return acc;
+    },
+    { pending: 0, approved: 0, rejected: 0 }
   );
+
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = apps.filter((a) => {
+    if (filter !== "ALL" && a.status !== filter) return false;
+    if (!normalizedSearch) return true;
+    const haystack = [
+      a.businessName,
+      a.applicantName,
+      a.applicantEmail,
+      a.contactEmail,
+      a.city,
+      a.country,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(normalizedSearch);
+  });
 
   const handleOpenCreate = () => {
     setManualForm(EMPTY_MANUAL_FORM);
@@ -98,7 +128,11 @@ export default function AdminPartnersManager() {
         window.prompt(`Reason for rejecting ${app.businessName}:`) || "";
     }
     try {
-      const res = await reviewApp({ id: app._id, status, rejectionReason }).unwrap();
+      const res = await reviewApp({
+        id: app._id,
+        status,
+        rejectionReason,
+      }).unwrap();
       toast.success(
         res?.message ||
           (status === "approved"
@@ -123,113 +157,115 @@ export default function AdminPartnersManager() {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      {isError && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
-          <span className="flex items-center gap-2 font-medium">
-            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
-            Could not load partner applications from the server.
-          </span>
-          <Button size="sm" variant="outline" onClick={() => refetch()}>
-            Retry
-          </Button>
-        </div>
-      )}
+  const tabs = [
+    { id: "ALL", label: "All", count: apps.length },
+    { id: "pending", label: "Pending", count: counts.pending, tone: "warning" },
+    { id: "approved", label: "Approved", count: counts.approved, tone: "success" },
+    { id: "rejected", label: "Rejected", count: counts.rejected, tone: "danger" },
+  ];
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Add Hotel Partners manually (sends welcome email + One-Time Password)
-          or review Partner Acceptance Forms from Google/Facebook/Email signups.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
+  const columns = [
+    { key: "business", label: "Business / Property Group" },
+    { key: "applicant", label: "Applicant & Contact" },
+    { key: "location", label: "Location & Scope" },
+    { key: "status", label: "Status" },
+    { key: "actions", label: "Actions", align: "right" },
+  ];
+
+  return (
+    <>
+      <FilamentTable
+        title="Hotel Partners & Acceptance Forms"
+        description="Add Hotel Partners manually (sends welcome email + One-Time Password) or review Google/Facebook/Email partner applications."
+        tabs={tabs}
+        activeTab={filter}
+        onTabChange={setFilter}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search business, applicant, or city..."
+        headerActions={
           <Button
             size="sm"
             onClick={handleOpenCreate}
-            className="bg-neutral-950 hover:bg-neutral-800 text-white gap-1.5"
+            className="h-9 rounded-lg bg-neutral-950 hover:bg-neutral-800 text-white gap-1.5 text-xs font-semibold"
           >
-            <Plus className="h-4 w-4 text-amber-400" />
-            Add Hotel Partner Manually
+            <Plus className="h-3.5 w-3.5 text-amber-400" />
+            Add Partner Manually
           </Button>
-          {["ALL", "pending", "approved", "rejected"].map((f) => (
-            <Button
-              key={f}
-              size="sm"
-              variant={filter === f ? "default" : "outline"}
-              onClick={() => setFilter(f)}
-              className="capitalize"
-            >
-              {f === "ALL" ? `All (${apps.length})` : f}
-            </Button>
-          ))}
-        </div>
-      </div>
+        }
+        columns={columns}
+        rows={filtered}
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage="Could not load partner applications from the server."
+        onRetry={refetch}
+        emptyTitle="No partner records found"
+        emptyDescription="Add a hotel partner manually or wait for partner acceptance forms to arrive."
+        renderRow={(app) => {
+          const stMeta =
+            APP_STATUS_TONE[app.status] || APP_STATUS_TONE.pending;
 
-      {isLoading ? (
-        <BookingListSkeleton count={3} />
-      ) : filtered.length === 0 ? (
-        <Card className="p-8 text-center rounded-2xl border-dashed">
-          <p className="text-muted-foreground">
-            No partner applications in this view.
-          </p>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((app) => (
-            <Card key={app._id} className="rounded-2xl shadow-sm bg-white">
-              <CardContent className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1 flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-base break-words">
-                      {app.businessName}
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className={
-                        app.status === "approved"
-                          ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                          : app.status === "pending"
-                          ? "bg-amber-100 text-amber-800 border-amber-200"
-                          : "bg-red-100 text-red-800 border-red-200"
-                      }
-                    >
-                      {app.status}
-                    </Badge>
-                    <Badge variant="secondary" className="text-[11px]">
-                      {app.propertyCount || 1} propert
-                      {(app.propertyCount || 1) === 1 ? "y" : "ies"}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-neutral-700 break-words">
-                    Applicant: <strong>{app.applicantName}</strong> (
-                    {app.applicantEmail})
+          return (
+            <>
+              <td className="px-4 py-3.5 min-w-[200px]">
+                <p className="font-semibold text-neutral-950">
+                  {app.businessName}
+                </p>
+                {app.notes && (
+                  <p
+                    className="text-[11px] text-neutral-500 italic truncate max-w-[220px] mt-0.5"
+                    title={app.notes}
+                  >
+                    &ldquo;{app.notes}&rdquo;
                   </p>
-                  <p className="text-xs text-muted-foreground break-words">
-                    {app.city}
-                    {app.country ? `, ${app.country}` : ""} • Email:{" "}
-                    {app.contactEmail} • Phone: {app.contactPhone} • WhatsApp:{" "}
-                    <span className="font-mono">{app.whatsappNumber}</span>
+                )}
+                {app.rejectionReason && (
+                  <p className="text-[11px] text-red-600 mt-0.5">
+                    Note: {app.rejectionReason}
                   </p>
-                  {app.notes && (
-                    <p className="text-xs text-neutral-600 italic break-words">
-                      &ldquo;{app.notes}&rdquo;
-                    </p>
-                  )}
-                  {app.rejectionReason && (
-                    <p className="text-xs text-red-600">
-                      Note: {app.rejectionReason}
-                    </p>
-                  )}
-                </div>
+                )}
+              </td>
 
-                <div className="flex flex-wrap gap-2 shrink-0">
+              <td className="px-4 py-3.5 min-w-[210px]">
+                <p className="font-medium text-neutral-900">
+                  {app.applicantName}
+                </p>
+                <p className="text-[11px] text-neutral-500 truncate max-w-[210px]">
+                  {app.contactEmail || app.applicantEmail}
+                </p>
+                {(app.contactPhone || app.whatsappNumber) && (
+                  <p className="text-[11px] text-neutral-500 font-mono">
+                    {app.contactPhone}
+                    {app.whatsappNumber ? ` · WA: ${app.whatsappNumber}` : ""}
+                  </p>
+                )}
+              </td>
+
+              <td className="px-4 py-3.5 whitespace-nowrap">
+                <p className="text-neutral-900">
+                  {app.city || "—"}
+                  {app.country ? `, ${app.country}` : ""}
+                </p>
+                <p className="text-[11px] text-neutral-500 tabular-nums">
+                  {app.propertyCount || 1}{" "}
+                  {(app.propertyCount || 1) === 1 ? "property" : "properties"}
+                </p>
+              </td>
+
+              <td className="px-4 py-3.5 whitespace-nowrap">
+                <FilamentBadge tone={stMeta.tone}>{stMeta.label}</FilamentBadge>
+              </td>
+
+              <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                <div className="inline-flex items-center justify-end gap-1.5">
                   {app.status !== "approved" && (
                     <Button
                       size="sm"
                       onClick={() => handleReview(app, "approved")}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                      className="h-7 px-2.5 text-[11px] rounded-md bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Welcome
+                      <CheckCircle2 className="h-3 w-3" />
+                      Approve &amp; Welcome
                     </Button>
                   )}
                   {app.status === "pending" && (
@@ -237,9 +273,10 @@ export default function AdminPartnersManager() {
                       size="sm"
                       variant="outline"
                       onClick={() => handleReview(app, "rejected")}
-                      className="text-red-600 border-red-200 hover:bg-red-50 gap-1"
+                      className="h-7 px-2.5 text-[11px] rounded-md text-red-600 border-red-200 hover:bg-red-50 gap-1"
                     >
-                      <XCircle className="h-3.5 w-3.5" /> Reject
+                      <XCircle className="h-3 w-3" />
+                      Reject
                     </Button>
                   )}
                   {app.status === "approved" && (
@@ -247,17 +284,18 @@ export default function AdminPartnersManager() {
                       size="sm"
                       variant="outline"
                       onClick={() => handleRevoke(app)}
-                      className="text-red-600 border-red-200 hover:bg-red-50 gap-1"
+                      className="h-7 px-2.5 text-[11px] rounded-md text-red-600 border-red-200 hover:bg-red-50 gap-1"
                     >
-                      <ShieldBan className="h-3.5 w-3.5" /> Revoke Access
+                      <ShieldBan className="h-3 w-3" />
+                      Revoke
                     </Button>
                   )}
                 </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+              </td>
+            </>
+          );
+        }}
+      />
 
       {/* Manual Hotel Partner Creation Modal (Generates One-Time Password + Sends Welcome Email) */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -518,6 +556,6 @@ export default function AdminPartnersManager() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

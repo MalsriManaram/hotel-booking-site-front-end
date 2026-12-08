@@ -2,206 +2,233 @@ import { useState } from "react";
 import { ShieldCheck, Clock, Lock } from "lucide-react";
 import { useGetPartnerBookingsQuery } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
-import { BookingListSkeleton } from "@/components/common/skeletons";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import {
+  FilamentBadge,
+  FilamentTable,
+} from "@/components/portal/FilamentTable";
 
-const STATUS_BADGE = {
-  Pending_Payment: "bg-amber-100 text-amber-800 border-amber-200",
-  Pending_Confirmation: "bg-amber-100 text-amber-800 border-amber-200",
-  Confirmed: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  Checked_In: "bg-blue-100 text-blue-800 border-blue-200",
-  Ongoing: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  Completed: "bg-neutral-200 text-neutral-800 border-neutral-300",
-  Canceled: "bg-red-100 text-red-800 border-red-200",
-  No_Show: "bg-red-100 text-red-800 border-red-200",
-  Expired: "bg-neutral-200 text-neutral-600 border-neutral-300",
+const STATUS_TONE = {
+  Pending_Payment: "warning",
+  Pending_Confirmation: "warning",
+  Confirmed: "success",
+  Checked_In: "info",
+  Ongoing: "success",
+  Completed: "neutral",
+  Canceled: "danger",
+  No_Show: "danger",
+  Expired: "neutral",
 };
 
-const PAYOUT_BADGE = {
-  Pending_Payment: "bg-neutral-100 text-neutral-700",
-  Escrow_Held: "bg-blue-50 text-blue-800 border-blue-200",
-  Payable: "bg-amber-50 text-amber-900 border-amber-300",
-  Overdue: "bg-red-100 text-red-800 border-red-300 font-bold",
-  Paid_To_Hotel: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  Voided: "bg-neutral-100 text-neutral-500",
+const PAYOUT_TONE = {
+  Pending_Payment: "neutral",
+  Escrow_Held: "info",
+  Payable: "warning",
+  Overdue: "danger",
+  Paid_To_Hotel: "success",
+  Voided: "neutral",
 };
+
+function formatSafeDate(val) {
+  if (!val) return "—";
+  const d = new Date(val);
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+}
 
 export default function PartnerBookingsManager() {
   const { formatPrice } = useCurrency();
   const [filter, setFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
 
-  const { data, isLoading } = useGetPartnerBookingsQuery();
+  const { data, isLoading, isError, refetch } = useGetPartnerBookingsQuery();
   const bookings = data?.bookings || [];
 
+  const pendingCount = bookings.filter((b) =>
+    ["Pending_Payment", "Pending_Confirmation"].includes(b.status)
+  ).length;
+  const activeCount = bookings.filter((b) =>
+    ["Confirmed", "Checked_In", "Ongoing"].includes(b.status)
+  ).length;
+  const completedCount = bookings.filter((b) => b.status === "Completed").length;
+  const canceledCount = bookings.filter((b) =>
+    ["Canceled", "No_Show", "Expired"].includes(b.status)
+  ).length;
+
+  const normalizedSearch = search.trim().toLowerCase();
   const filtered = bookings.filter((b) => {
-    if (filter === "ALL") return true;
     if (filter === "Pending_Payment") {
-      return ["Pending_Payment", "Pending_Confirmation"].includes(b.status);
+      if (!["Pending_Payment", "Pending_Confirmation"].includes(b.status)) {
+        return false;
+      }
+    } else if (filter === "Active") {
+      if (!["Confirmed", "Checked_In", "Ongoing"].includes(b.status)) {
+        return false;
+      }
+    } else if (filter === "Canceled") {
+      if (!["Canceled", "No_Show", "Expired"].includes(b.status)) return false;
+    } else if (filter !== "ALL" && b.status !== filter) {
+      return false;
     }
-    if (filter === "Active") {
-      return ["Confirmed", "Checked_In", "Ongoing"].includes(b.status);
-    }
-    if (filter === "Canceled") {
-      return ["Canceled", "No_Show", "Expired"].includes(b.status);
-    }
-    return b.status === filter;
+
+    if (!normalizedSearch) return true;
+    return [b.bookingRef, b.hotelId?.name, b.roomName, b.guestName]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(normalizedSearch);
   });
 
+  const tabs = [
+    { id: "ALL", label: "All", count: bookings.length },
+    {
+      id: "Pending_Payment",
+      label: "Pending Admin Verify",
+      count: pendingCount,
+      tone: "warning",
+    },
+    {
+      id: "Active",
+      label: "Confirmed / Upcoming",
+      count: activeCount,
+      tone: "success",
+    },
+    { id: "Completed", label: "Completed", count: completedCount },
+    { id: "Canceled", label: "Canceled / Expired", count: canceledCount },
+  ];
+
+  const columns = [
+    { key: "ref", label: "Ref & Property" },
+    { key: "stay", label: "Guest & Stay" },
+    { key: "status", label: "Reservation Status" },
+    { key: "net", label: "Net Payout Breakdown" },
+    { key: "payout", label: "Settlement Status", align: "right" },
+  ];
+
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
-        <Lock className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
-        <p>
-          <strong>StayLux Admin-Mediated Reservations:</strong> StayLux Admin
-          handles all guest communication, bank transfers, confirmations, and
-          cancellations. Your room inventory updates automatically, and you see
-          your exact <strong>Net Payout</strong> after website commission below.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {[
-          { key: "ALL", label: `All (${bookings.length})` },
-          { key: "Pending_Payment", label: "Pending Admin Verification" },
-          { key: "Active", label: "Confirmed / Upcoming" },
-          { key: "Completed", label: "Completed" },
-          { key: "Canceled", label: "Canceled / Expired" },
-        ].map((f) => (
-          <Button
-            key={f.key}
-            size="sm"
-            variant={filter === f.key ? "default" : "outline"}
-            onClick={() => setFilter(f.key)}
-          >
-            {f.label}
-          </Button>
-        ))}
-      </div>
-
-      {isLoading ? (
-        <BookingListSkeleton count={4} />
-      ) : filtered.length === 0 ? (
-        <Card className="p-8 text-center rounded-2xl border-dashed">
-          <p className="text-muted-foreground">
-            No reservations found in this filter.
+    <FilamentTable
+      title="Verified Reservations"
+      description="Read-only schedule of guest stays coordinated by StayLux Admin, with your exact net payout per booking."
+      banner={
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
+          <Lock className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+          <p>
+            <strong>StayLux Admin-Mediated Reservations:</strong> StayLux
+            Admin handles all guest communication, bank transfers,
+            confirmations, and cancellations. Your room inventory updates
+            automatically.
           </p>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((b) => {
-            const qty = b.roomsCount || 1;
-            const roomLabel = b.roomName || b.roomType;
-            const finalAmt = Number(b.finalAmount) || 0;
-            const commAmt = Number(b.commissionAmount) || 0;
-            const netAmt = Number(b.hotelNetAmount ?? finalAmt - commAmt) || 0;
-
-            return (
-              <Card key={b._id} className="rounded-2xl shadow-sm">
-                <CardContent className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-xs bg-neutral-100 px-2 py-0.5 rounded font-semibold">
-                        {b.bookingRef || b._id.slice(-6)}
-                      </span>
-                      <span className="font-bold text-base">
-                        {b.hotelId?.name || "Property"}
-                      </span>
-                      <Badge variant="outline" className="capitalize">
-                        {qty} × {roomLabel}
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className={`text-[11px] ${
-                          STATUS_BADGE[b.status] || ""
-                        }`}
-                      >
-                        {b.status.replace(/_/g, " ")}
-                      </Badge>
-                      {b.adminConfirmed ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-200 gap-1"
-                        >
-                          <ShieldCheck className="h-3 w-3" />
-                          Verified by StayLux Admin
-                        </Badge>
-                      ) : !["Canceled", "Expired", "No_Show"].includes(
-                          b.status
-                        ) ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] bg-amber-50 text-amber-800 border-amber-200 gap-1"
-                        >
-                          <Clock className="h-3 w-3" />
-                          Hold — Admin Verifying Bank Transfer
-                        </Badge>
-                      ) : null}
-                    </div>
-
-                    <p className="text-sm text-neutral-800">
-                      Guest: <strong>{b.guestName || "StayLux Guest"}</strong> •{" "}
-                      {b.adults} Adults, {b.children} Children
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Check-in: {new Date(b.arrivalDate).toLocaleDateString()} →
-                      Check-out:{" "}
-                      {new Date(b.departureDate).toLocaleDateString()}
-                    </p>
-                    {b.specialRequests && (
-                      <p className="text-xs text-neutral-600 italic">
-                        Guest Note: &ldquo;{b.specialRequests}&rdquo;
-                      </p>
-                    )}
-                    {b.cancellationReason && (
-                      <p className="text-xs text-red-600">
-                        Cancellation note: {b.cancellationReason}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Highlighted Net Payout Box */}
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 min-w-[230px] space-y-1 text-right shrink-0">
-                    <p className="text-[11px] uppercase tracking-wider font-semibold text-emerald-800">
-                      Net Payout You Receive
-                    </p>
-                    <p className="text-2xl font-bold text-emerald-700">
-                      {formatPrice(netAmt)}
-                    </p>
-                    <p className="text-[11px] text-neutral-600">
-                      Gross {formatPrice(finalAmt)} − {b.commissionRate ?? 10}%
-                      cut ({formatPrice(commAmt)})
-                    </p>
-                    <div className="pt-1 flex justify-end gap-1.5 items-center">
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] ${
-                          PAYOUT_BADGE[b.payoutStatus] || ""
-                        }`}
-                      >
-                        {(b.payoutStatus || "Pending_Payment").replace(
-                          /_/g,
-                          " "
-                        )}
-                      </Badge>
-                      {b.payoutDueDate &&
-                        ["Escrow_Held", "Payable", "Overdue"].includes(
-                          b.payoutStatus
-                        ) && (
-                          <span className="text-[10px] text-neutral-500">
-                            Due{" "}
-                            {new Date(b.payoutDueDate).toLocaleDateString()}
-                          </span>
-                        )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
         </div>
-      )}
-    </div>
+      }
+      tabs={tabs}
+      activeTab={filter}
+      onTabChange={setFilter}
+      searchValue={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Search booking ref, property, or room..."
+      columns={columns}
+      rows={filtered}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage="Could not load property reservations."
+      onRetry={refetch}
+      emptyTitle="No reservations found"
+      emptyDescription="No reservations match the current filter or search."
+      renderRow={(b) => {
+        const qty = b.roomsCount || 1;
+        const roomLabel = b.roomName || b.roomType;
+        const finalAmt = Number(b.finalAmount ?? b.payment) || 0;
+        const commAmt = Number(b.commissionAmount) || 0;
+        const netAmt = Number(b.hotelNetAmount ?? finalAmt - commAmt) || 0;
+
+        return (
+          <>
+            <td className="px-4 py-3.5 min-w-[200px]">
+              <span className="font-mono text-[11px] font-bold bg-neutral-100 border border-neutral-200 text-neutral-800 px-1.5 py-0.5 rounded">
+                {b.bookingRef || b._id.slice(-6)}
+              </span>
+              <p className="font-semibold text-neutral-950 mt-1 truncate max-w-[210px]">
+                {b.hotelId?.name || "Property"}
+              </p>
+              <p className="text-[11px] text-neutral-500 capitalize">
+                {qty} × {roomLabel}
+              </p>
+            </td>
+
+            <td className="px-4 py-3.5 min-w-[200px]">
+              <p className="font-medium text-neutral-900">
+                {b.guestName || "StayLux Guest"}
+              </p>
+              <p className="text-[11px] text-neutral-600 tabular-nums whitespace-nowrap">
+                {formatSafeDate(b.arrivalDate)} → {formatSafeDate(b.departureDate)}
+              </p>
+              <p className="text-[10px] text-neutral-400">
+                {b.adults || 1} Adults, {b.children || 0} Children
+              </p>
+              {b.specialRequests && (
+                <p
+                  className="text-[11px] text-neutral-600 italic truncate max-w-[220px] mt-0.5"
+                  title={b.specialRequests}
+                >
+                  &ldquo;{b.specialRequests}&rdquo;
+                </p>
+              )}
+              {b.cancellationReason && (
+                <p className="text-[11px] text-red-600 mt-0.5">
+                  Canceled: {b.cancellationReason}
+                </p>
+              )}
+            </td>
+
+            <td className="px-4 py-3.5 whitespace-nowrap">
+              <div className="flex flex-col items-start gap-1">
+                <FilamentBadge tone={STATUS_TONE[b.status] || "neutral"}>
+                  {String(b.status || "Pending").replace(/_/g, " ")}
+                </FilamentBadge>
+                {b.adminConfirmed ? (
+                  <FilamentBadge tone="success" icon={ShieldCheck}>
+                    Admin Verified
+                  </FilamentBadge>
+                ) : !["Canceled", "Expired", "No_Show"].includes(b.status) ? (
+                  <FilamentBadge tone="warning" icon={Clock}>
+                    Hold — Verifying
+                  </FilamentBadge>
+                ) : null}
+              </div>
+            </td>
+
+            <td className="px-4 py-3.5 whitespace-nowrap">
+              <p className="text-sm font-bold text-emerald-700 tabular-nums">
+                {formatPrice(netAmt)}
+              </p>
+              <p className="text-[11px] text-neutral-500 tabular-nums">
+                Gross {formatPrice(finalAmt)} − {b.commissionRate ?? 10}% (
+                {formatPrice(commAmt)})
+              </p>
+            </td>
+
+            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+              <div className="inline-flex flex-col items-end gap-1">
+                <FilamentBadge tone={PAYOUT_TONE[b.payoutStatus] || "neutral"}>
+                  {(b.payoutStatus || "Pending_Payment").replace(/_/g, " ")}
+                </FilamentBadge>
+                {b.payoutDueDate &&
+                  ["Escrow_Held", "Payable", "Overdue"].includes(
+                    b.payoutStatus
+                  ) && (
+                    <span className="text-[10px] text-neutral-500 tabular-nums">
+                      Due {formatSafeDate(b.payoutDueDate)}
+                    </span>
+                  )}
+              </div>
+            </td>
+          </>
+        );
+      }}
+    />
   );
 }

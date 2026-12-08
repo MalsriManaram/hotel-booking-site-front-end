@@ -59,6 +59,7 @@ export const financeApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [
         "AdminFinance",
+        "AdminStats",
         "PartnerFinance",
         "Bookings",
         "PartnerBookings",
@@ -73,6 +74,7 @@ export const financeApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [
         "AdminFinance",
+        "AdminStats",
         "PartnerFinance",
         "Bookings",
         "PartnerBookings",

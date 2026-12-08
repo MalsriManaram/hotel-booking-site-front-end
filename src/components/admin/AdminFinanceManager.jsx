@@ -18,11 +18,14 @@ import {
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { KpiRowSkeleton, TableSkeleton } from "@/components/common/skeletons";
+import {
+  FilamentBadge,
+  FilamentTable,
+} from "@/components/portal/FilamentTable";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -31,18 +34,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-const PAYOUT_BADGE = {
-  Pending_Payment: "bg-neutral-100 text-neutral-700 border-neutral-200",
-  Escrow_Held: "bg-blue-100 text-blue-800 border-blue-200",
-  Payable: "bg-amber-100 text-amber-900 border-amber-300",
-  Overdue: "bg-red-100 text-red-800 border-red-300 font-bold",
-  Paid_To_Hotel: "bg-emerald-100 text-emerald-800 border-emerald-200",
-  Voided: "bg-neutral-200 text-neutral-600 border-neutral-300",
+const PAYOUT_TONE = {
+  Pending_Payment: "neutral",
+  Escrow_Held: "info",
+  Payable: "warning",
+  Overdue: "danger",
+  Paid_To_Hotel: "success",
+  Voided: "neutral",
 };
 
 export default function AdminFinanceManager() {
   const { formatPrice } = useCurrency();
   const { data, isLoading, isError, refetch } = useGetAdminFinanceSummaryQuery();
+
+  const [hotelSearch, setHotelSearch] = useState("");
+  const [ledgerSearch, setLedgerSearch] = useState("");
+  const [ledgerFilter, setLedgerFilter] = useState("ALL");
 
   const [updateDefaultRate, { isLoading: isSavingRate }] =
     useUpdatePlatformCommissionSettingsMutation();
@@ -187,6 +194,55 @@ export default function AdminFinanceManager() {
   const totals = data?.totals || {};
   const hotels = data?.hotels || [];
   const ledger = data?.ledger || [];
+
+  const filteredHotels = hotels.filter((h) => {
+    const q = hotelSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [h.hotelName, h.location, h.payoutBankDetails?.bankName]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const filteredLedger = ledger.filter((row) => {
+    if (ledgerFilter !== "ALL" && row.payoutStatus !== ledgerFilter) return false;
+    const q = ledgerSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [row.bookingRef, row.hotelName, row.guestName, row.payoutReference]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const ledgerTabs = [
+    { id: "ALL", label: "All", count: ledger.length },
+    {
+      id: "Overdue",
+      label: "Overdue",
+      count: ledger.filter((r) => r.payoutStatus === "Overdue").length,
+      tone: "danger",
+    },
+    {
+      id: "Payable",
+      label: "Payable",
+      count: ledger.filter((r) => r.payoutStatus === "Payable").length,
+      tone: "warning",
+    },
+    {
+      id: "Escrow_Held",
+      label: "In Escrow",
+      count: ledger.filter((r) => r.payoutStatus === "Escrow_Held").length,
+      tone: "info",
+    },
+    {
+      id: "Paid_To_Hotel",
+      label: "Paid",
+      count: ledger.filter((r) => r.payoutStatus === "Paid_To_Hotel").length,
+      tone: "success",
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -494,210 +550,169 @@ export default function AdminFinanceManager() {
         </CardContent>
       </Card>
 
-      {/* Per-Hotel Net Payouts Table */}
-      <Card className="rounded-2xl overflow-hidden">
-        <CardContent className="p-5 space-y-3">
-          <h3 className="font-bold text-base">
-            Hotel Partner Net Payout Balances ({hotels.length})
-          </h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b bg-neutral-50 text-left">
-                  <th className="p-2.5">Hotel &amp; Payout Bank</th>
-                  <th className="p-2.5">Cut %</th>
-                  <th className="p-2.5">Escrow</th>
-                  <th className="p-2.5">Payable Now</th>
-                  <th className="p-2.5">Overdue</th>
-                  <th className="p-2.5">Paid to Hotel</th>
-                  <th className="p-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {hotels.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="p-6 text-center text-muted-foreground"
-                    >
-                      No hotels found yet.
-                    </td>
-                  </tr>
+      {/* Per-Hotel Net Payouts Filament Table */}
+      <FilamentTable
+        title={`Hotel Partner Net Payout Balances (${hotels.length})`}
+        description="Review per-property commission rates, saved payout bank accounts, and settle due net balances."
+        searchValue={hotelSearch}
+        onSearchChange={setHotelSearch}
+        searchPlaceholder="Search property, city, or bank..."
+        columns={[
+          { key: "hotel", label: "Hotel & Payout Bank" },
+          { key: "cut", label: "Cut %" },
+          { key: "escrow", label: "Escrow" },
+          { key: "payable", label: "Payable Now" },
+          { key: "overdue", label: "Overdue" },
+          { key: "paid", label: "Paid to Hotel" },
+          { key: "actions", label: "Actions", align: "right" },
+        ]}
+        rows={filteredHotels}
+        rowKey={(h) => h.hotelId}
+        emptyTitle="No hotel balances found"
+        emptyDescription="Properties and their net payout balances will appear here."
+        renderRow={(h) => {
+          const totalOwedNow = (h.payoutPayable || 0) + (h.payoutOverdue || 0);
+          const pb = h.payoutBankDetails || {};
+          return (
+            <>
+              <td className="px-4 py-3.5 min-w-[230px]">
+                <p className="font-semibold text-neutral-950">{h.hotelName}</p>
+                <p className="text-[11px] text-neutral-500">{h.location}</p>
+                {pb.accountNumber ? (
+                  <p className="text-[11px] font-mono text-neutral-700 mt-0.5">
+                    {pb.bankName} · {pb.accountName} · {pb.accountNumber}
+                  </p>
                 ) : (
-                  hotels.map((h) => {
-                    const totalOwedNow =
-                      (h.payoutPayable || 0) + (h.payoutOverdue || 0);
-                    const pb = h.payoutBankDetails || {};
-                    return (
-                      <tr key={h.hotelId} className="border-b last:border-0">
-                        <td className="p-2.5">
-                          <div className="font-bold">{h.hotelName}</div>
-                          <div className="text-muted-foreground">{h.location}</div>
-                          {pb.accountNumber ? (
-                            <div className="text-[11px] font-mono text-neutral-700 mt-0.5">
-                              {pb.bankName} • {pb.accountName} • {pb.accountNumber}
-                            </div>
-                          ) : (
-                            <div className="text-[11px] text-amber-700 mt-0.5">
-                              No payout bank saved yet
-                            </div>
-                          )}
-                        </td>
-                        <td className="p-2.5">
-                          <Badge variant="outline">
-                            {h.effectiveCommissionRate}%
-                          </Badge>
-                        </td>
-                        <td className="p-2.5 text-blue-700 font-semibold">
-                          {formatPrice(h.payoutEscrowHeld || 0)}
-                        </td>
-                        <td className="p-2.5 text-amber-700 font-semibold">
-                          {formatPrice(h.payoutPayable || 0)}
-                        </td>
-                        <td className="p-2.5 text-red-700 font-bold">
-                          {formatPrice(h.payoutOverdue || 0)}
-                        </td>
-                        <td className="p-2.5 text-emerald-700 font-semibold">
-                          {formatPrice(h.payoutPaid || 0)}
-                        </td>
-                        <td className="p-2.5 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleEditHotelRate(h)}
-                              className="h-7 text-xs"
-                            >
-                              Set Cut %
-                            </Button>
-                            {totalOwedNow > 0 && (
-                              <Button
-                                size="sm"
-                                onClick={() => handleSettleHotelPayouts(h)}
-                                className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
-                              >
-                                <CheckCircle2 className="h-3 w-3" /> Send Payout
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  <p className="text-[11px] text-amber-700 mt-0.5">
+                    No payout bank saved yet
+                  </p>
                 )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+              </td>
+              <td className="px-4 py-3.5 whitespace-nowrap">
+                <FilamentBadge tone="purple">
+                  {h.effectiveCommissionRate}%
+                </FilamentBadge>
+              </td>
+              <td className="px-4 py-3.5 text-sky-700 font-semibold tabular-nums whitespace-nowrap">
+                {formatPrice(h.payoutEscrowHeld || 0)}
+              </td>
+              <td className="px-4 py-3.5 text-amber-700 font-semibold tabular-nums whitespace-nowrap">
+                {formatPrice(h.payoutPayable || 0)}
+              </td>
+              <td className="px-4 py-3.5 text-red-700 font-bold tabular-nums whitespace-nowrap">
+                {formatPrice(h.payoutOverdue || 0)}
+              </td>
+              <td className="px-4 py-3.5 text-emerald-700 font-semibold tabular-nums whitespace-nowrap">
+                {formatPrice(h.payoutPaid || 0)}
+              </td>
+              <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                <div className="inline-flex items-center justify-end gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleEditHotelRate(h)}
+                    className="h-7 px-2.5 text-[11px] rounded-md"
+                  >
+                    Set Cut %
+                  </Button>
+                  {totalOwedNow > 0 && (
+                    <Button
+                      size="sm"
+                      onClick={() => handleSettleHotelPayouts(h)}
+                      className="h-7 px-2.5 text-[11px] rounded-md bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                    >
+                      <CheckCircle2 className="h-3 w-3" /> Send Payout
+                    </Button>
+                  )}
+                </div>
+              </td>
+            </>
+          );
+        }}
+      />
 
-      {/* Per-Booking Payout Ledger */}
-      <Card className="rounded-2xl overflow-hidden">
-        <CardContent className="p-5 space-y-3">
-          <h3 className="font-bold text-base">
-            Itemized Hotel Payout Ledger ({ledger.length})
-          </h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b bg-neutral-50 text-left">
-                  <th className="p-2.5">Ref / Hotel</th>
-                  <th className="p-2.5">Collected</th>
-                  <th className="p-2.5">Cut (%)</th>
-                  <th className="p-2.5">Hotel Net</th>
-                  <th className="p-2.5">Payout Status &amp; Due Date</th>
-                  <th className="p-2.5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ledger.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="p-6 text-center text-muted-foreground"
-                    >
-                      No payout ledger entries yet. Verified bookings will appear
-                      here automatically.
-                    </td>
-                  </tr>
-                ) : (
-                  ledger.map((row) => (
-                  <tr key={row._id} className="border-b last:border-0">
-                    <td className="p-2.5">
-                      <div className="font-mono font-semibold">
-                        {row.bookingRef}
-                      </div>
-                      <div className="font-medium">{row.hotelName}</div>
-                      <div className="text-muted-foreground">
-                        {row.guestName} • {String(row.status || "").replace(/_/g, " ")}
-                      </div>
-                    </td>
-                    <td className="p-2.5 font-semibold">
-                      {formatPrice(row.finalAmount)}
-                    </td>
-                    <td className="p-2.5 text-purple-700 font-semibold">
-                      {formatPrice(row.commissionAmount)} ({row.commissionRate}%)
-                    </td>
-                    <td className="p-2.5 text-emerald-700 font-bold">
-                      {formatPrice(row.hotelNetAmount)}
-                    </td>
-                    <td className="p-2.5 space-y-1">
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] ${
-                          PAYOUT_BADGE[row.payoutStatus] || ""
-                        }`}
-                      >
-                        {(row.payoutStatus || "Pending_Payment").replace(
-                          /_/g,
-                          " "
-                        )}
-                      </Badge>
-                      {row.payoutDueDate &&
-                        ["Escrow_Held", "Payable", "Overdue"].includes(
-                          row.payoutStatus
-                        ) && (
-                          <div className="text-[10px] text-muted-foreground">
-                            Due:{" "}
-                            {new Date(row.payoutDueDate).toLocaleDateString()}
-                          </div>
-                        )}
-                      {row.payoutReminderCount > 0 && (
-                        <div className="text-[10px] text-red-700 font-semibold">
-                          Partner Escalated ({row.payoutReminderCount}×)
-                          {row.payoutDisputeNote
-                            ? `: ${row.payoutDisputeNote}`
-                            : ""}
-                        </div>
-                      )}
-                      {row.payoutReference && (
-                        <div className="text-[10px] text-muted-foreground">
-                          Ref: {row.payoutReference}
-                        </div>
-                      )}
-                    </td>
-                    <td className="p-2.5 text-right">
-                      {["Escrow_Held", "Payable", "Overdue"].includes(
-                        row.payoutStatus
-                      ) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleSettleSingleBooking(row)}
-                          className="h-7 text-xs"
-                        >
-                          Mark Sent
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                  ))
+      {/* Per-Booking Payout Ledger Filament Table */}
+      <FilamentTable
+        title={`Itemized Hotel Payout Ledger (${ledger.length})`}
+        description="Per-booking commission breakdown, escrow release schedule, and partner transfer references."
+        tabs={ledgerTabs}
+        activeTab={ledgerFilter}
+        onTabChange={setLedgerFilter}
+        searchValue={ledgerSearch}
+        onSearchChange={setLedgerSearch}
+        searchPlaceholder="Search booking ref, hotel, or guest..."
+        columns={[
+          { key: "ref", label: "Ref & Property" },
+          { key: "collected", label: "Collected" },
+          { key: "cut", label: "Website Cut" },
+          { key: "net", label: "Hotel Net" },
+          { key: "status", label: "Payout Status & Due" },
+          { key: "action", label: "Action", align: "right" },
+        ]}
+        rows={filteredLedger}
+        emptyTitle="No payout ledger entries"
+        emptyDescription="Verified bookings will appear here automatically."
+        renderRow={(row) => (
+          <>
+            <td className="px-4 py-3.5 min-w-[210px]">
+              <p className="font-mono text-[11px] font-bold text-neutral-900">
+                {row.bookingRef}
+              </p>
+              <p className="font-medium text-neutral-900">{row.hotelName}</p>
+              <p className="text-[11px] text-neutral-500">
+                {row.guestName} · {String(row.status || "").replace(/_/g, " ")}
+              </p>
+            </td>
+            <td className="px-4 py-3.5 font-semibold text-neutral-900 tabular-nums whitespace-nowrap">
+              {formatPrice(row.finalAmount)}
+            </td>
+            <td className="px-4 py-3.5 text-violet-700 font-semibold tabular-nums whitespace-nowrap">
+              {formatPrice(row.commissionAmount)} ({row.commissionRate}%)
+            </td>
+            <td className="px-4 py-3.5 text-emerald-700 font-bold tabular-nums whitespace-nowrap">
+              {formatPrice(row.hotelNetAmount)}
+            </td>
+            <td className="px-4 py-3.5 space-y-1 whitespace-nowrap">
+              <FilamentBadge tone={PAYOUT_TONE[row.payoutStatus] || "neutral"}>
+                {(row.payoutStatus || "Pending_Payment").replace(/_/g, " ")}
+              </FilamentBadge>
+              {row.payoutDueDate &&
+                ["Escrow_Held", "Payable", "Overdue"].includes(
+                  row.payoutStatus
+                ) && (
+                  <p className="text-[10px] text-neutral-500 tabular-nums">
+                    Due: {new Date(row.payoutDueDate).toLocaleDateString()}
+                  </p>
                 )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+              {row.payoutReminderCount > 0 && (
+                <p className="text-[10px] text-red-700 font-semibold whitespace-normal max-w-[200px]">
+                  Partner Escalated ({row.payoutReminderCount}×)
+                  {row.payoutDisputeNote ? `: ${row.payoutDisputeNote}` : ""}
+                </p>
+              )}
+              {row.payoutReference && (
+                <p className="text-[10px] font-mono text-neutral-500">
+                  Ref: {row.payoutReference}
+                </p>
+              )}
+            </td>
+            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+              {["Escrow_Held", "Payable", "Overdue"].includes(
+                row.payoutStatus
+              ) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleSettleSingleBooking(row)}
+                  className="h-7 px-2.5 text-[11px] rounded-md"
+                >
+                  Mark Sent
+                </Button>
+              )}
+            </td>
+          </>
+        )}
+      />
     </div>
   );
 }

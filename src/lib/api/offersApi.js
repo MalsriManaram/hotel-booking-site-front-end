@@ -55,14 +55,14 @@ export const offersApi = baseApi.injectEndpoints({
         method: "PUT",
         body,
       }),
-      invalidatesTags: ["Offers"],
+      invalidatesTags: ["Offers", "PartnerOffers"],
     }),
     deleteOffer: builder.mutation({
       query: (id) => ({
         url: `offers/${id}`,
         method: "DELETE",
       }),
-      invalidatesTags: ["Offers"],
+      invalidatesTags: ["Offers", "PartnerOffers"],
     }),
   }),
 });

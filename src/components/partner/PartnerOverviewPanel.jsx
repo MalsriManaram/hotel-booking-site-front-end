@@ -460,8 +460,12 @@ const PartnerOverviewPanel = ({
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <img
-                        src={hotel.image}
+                        src={hotel.image || "/assets/hero/hero.jpg"}
                         alt={hotel.name}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = "/assets/hero/hero.jpg";
+                        }}
                         className="h-14 w-20 rounded-xl object-cover bg-neutral-100 shrink-0 border border-neutral-200/70"
                       />
                       <div className="min-w-0">
@@ -537,10 +541,13 @@ const PartnerOverviewPanel = ({
                   BOOKING_BADGE[b.status] ||
                   "bg-neutral-100 text-neutral-700 border-neutral-200";
                 const ref =
+                  b.bookingRef ||
                   b.bookingReference ||
                   `#${String(b._id || "").slice(-6).toUpperCase()}`;
+                const finalAmt = Number(b.finalAmount ?? b.payment) || 0;
+                const commAmt = Number(b.commissionAmount) || 0;
                 const netAmount =
-                  b.netPayoutAmount ?? b.hotelNetPayout ?? b.totalPrice ?? 0;
+                  Number(b.hotelNetAmount ?? finalAmt - commAmt) || 0;
 
                 return (
                   <div
@@ -557,8 +564,8 @@ const PartnerOverviewPanel = ({
                         </span>
                       </div>
                       <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
-                        {formatDateShort(b.checkIn)} –{" "}
-                        {formatDateShort(b.checkOut)}
+                        {formatDateShort(b.arrivalDate || b.checkIn)} –{" "}
+                        {formatDateShort(b.departureDate || b.checkOut)}
                       </p>
                     </div>
 

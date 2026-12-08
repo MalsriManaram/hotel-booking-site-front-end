@@ -48,6 +48,7 @@ export const hotelsApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, { id }) => [
         "PartnerHotels",
         "PartnerStats",
+        "AdminStats",
         "Hotels",
         { type: "Hotel", id },
         { type: "Availability", id },
@@ -154,6 +155,7 @@ export const hotelsApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, { id }) => [
         "PartnerHotels",
         "PartnerStats",
+        "AdminStats",
         "Hotels",
         { type: "Hotel", id },
         { type: "Availability", id },

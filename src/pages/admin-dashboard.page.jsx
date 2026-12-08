@@ -46,9 +46,9 @@ const SECTION_META = {
       "Inspect transfer proofs, confirm guest stays, process eligible refunds, and manage booking records.",
   },
   hotels: {
-    title: "Properties & Partner Assignments",
+    title: "Properties & Verification Queue",
     subtitle:
-      "Approve submitted or edited hotel listings, assign dedicated Hotel Partners, and manage catalog visibility.",
+      "Approve submitted or edited hotel listings, inspect assigned partners (read-only), and manage catalog visibility.",
   },
   partners: {
     title: "Hotel Partner Network",

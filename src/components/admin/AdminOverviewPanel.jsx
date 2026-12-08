@@ -487,11 +487,13 @@ const AdminOverviewPanel = ({
                     const hotelName =
                       b.hotelId?.name || b.hotelName || "StayLux Property";
                     const ref =
+                      b.bookingRef ||
                       b.bookingReference ||
                       `#${String(b._id || "").slice(-6).toUpperCase()}`;
                     const statusStyle =
                       STATUS_STYLE[b.status] ||
                       "bg-neutral-100 text-neutral-700 border-neutral-200";
+                    const finalAmt = Number(b.finalAmount ?? b.payment ?? b.totalPrice) || 0;
 
                     return (
                       <tr
@@ -504,10 +506,12 @@ const AdminOverviewPanel = ({
                           </p>
                           <p className="text-[11px] text-neutral-500 font-mono">
                             {ref}
+                            {b.firstName ? ` · ${b.firstName} ${b.lastName || ""}` : ""}
                           </p>
                         </td>
                         <td className="px-4 py-3 text-neutral-600 whitespace-nowrap tabular-nums">
-                          {formatDateShort(b.checkIn)} – {formatDateShort(b.checkOut)}
+                          {formatDateShort(b.arrivalDate || b.checkIn)} –{" "}
+                          {formatDateShort(b.departureDate || b.checkOut)}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -517,7 +521,7 @@ const AdminOverviewPanel = ({
                           </span>
                         </td>
                         <td className="px-5 py-3 text-right font-bold text-neutral-950 tabular-nums whitespace-nowrap">
-                          {formatPrice(b.totalPrice ?? b.totalAmount ?? 0)}
+                          {formatPrice(finalAmt)}
                         </td>
                       </tr>
                     );

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { AlertCircle } from "lucide-react";
+import { CheckCircle2, Mail, RotateCcw } from "lucide-react";
 import { useUpdateContactStatusMutation } from "@/lib/api";
-import { BookingListSkeleton } from "@/components/common/skeletons";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  FilamentBadge,
+  FilamentTable,
+} from "@/components/portal/FilamentTable";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 
 export default function AdminContactsManager({
   contacts = [],
@@ -14,6 +15,7 @@ export default function AdminContactsManager({
   onRetry,
 }) {
   const [filter, setFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
   const [updateContactStatus] = useUpdateContactStatusMutation();
 
   const handleToggleContact = async (contact) => {
@@ -27,95 +29,117 @@ export default function AdminContactsManager({
   };
 
   const unreadCount = contacts.filter((c) => c.status !== "resolved").length;
+  const resolvedCount = contacts.length - unreadCount;
+  const normalizedSearch = search.trim().toLowerCase();
+
   const filtered = contacts.filter((c) => {
-    if (filter === "ALL") return true;
-    if (filter === "unread") return c.status !== "resolved";
-    return c.status === "resolved";
+    if (filter === "unread" && c.status === "resolved") return false;
+    if (filter === "resolved" && c.status !== "resolved") return false;
+    if (!normalizedSearch) return true;
+    return [c.name, c.email, c.message]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(normalizedSearch);
   });
 
+  const tabs = [
+    { id: "ALL", label: "All", count: contacts.length },
+    { id: "unread", label: "Unread", count: unreadCount, tone: "warning" },
+    { id: "resolved", label: "Resolved", count: resolvedCount, tone: "success" },
+  ];
+
+  const columns = [
+    { key: "sender", label: "Sender" },
+    { key: "message", label: "Inquiry Message" },
+    { key: "date", label: "Received" },
+    { key: "status", label: "Status" },
+    { key: "actions", label: "Actions", align: "right" },
+  ];
+
   return (
-    <div className="space-y-4">
-      {isError && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
-          <span className="flex items-center gap-2 font-medium">
-            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
-            Could not load customer inquiries from the server.
-          </span>
-          {onRetry && (
-            <Button size="sm" variant="outline" onClick={onRetry}>
-              Retry
-            </Button>
-          )}
-        </div>
-      )}
+    <FilamentTable
+      title="Guest & Contact Inquiries"
+      description="Respond to messages submitted via the StayLux contact desk."
+      tabs={tabs}
+      activeTab={filter}
+      onTabChange={setFilter}
+      searchValue={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Search sender, email, or message..."
+      columns={columns}
+      rows={filtered}
+      isLoading={isLoading}
+      isError={isError}
+      errorMessage="Could not load customer inquiries from the server."
+      onRetry={onRetry}
+      emptyTitle="No customer inquiries found"
+      emptyDescription="No messages match the current filter."
+      renderRow={(c) => {
+        const isResolved = c.status === "resolved";
+        return (
+          <>
+            <td className="px-4 py-3.5 min-w-[180px]">
+              <p className="font-semibold text-neutral-950">{c.name}</p>
+              <p className="text-[11px] text-neutral-500 break-all">
+                {c.email}
+              </p>
+            </td>
 
-      <div className="flex flex-wrap gap-2">
-        {[
-          { key: "ALL", label: `All (${contacts.length})` },
-          { key: "unread", label: `Unread (${unreadCount})` },
-          { key: "resolved", label: "Resolved" },
-        ].map((f) => (
-          <Button
-            key={f.key}
-            size="sm"
-            variant={filter === f.key ? "default" : "outline"}
-            onClick={() => setFilter(f.key)}
-          >
-            {f.label}
-          </Button>
-        ))}
-      </div>
+            <td className="px-4 py-3.5 max-w-[380px]">
+              <p className="text-neutral-700 whitespace-pre-line line-clamp-3">
+                {c.message}
+              </p>
+            </td>
 
-      {isLoading ? (
-        <BookingListSkeleton count={3} />
-      ) : filtered.length === 0 ? (
-        <Card className="p-8 text-center rounded-2xl border-dashed">
-          <p className="text-muted-foreground">No customer inquiries in this view.</p>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((c) => (
-            <Card key={c._id} className="rounded-2xl bg-white">
-              <CardContent className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1 flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold">{c.name}</span>
-                    <span className="text-xs text-muted-foreground break-all">
-                      ({c.email})
-                    </span>
-                    <Badge
-                      variant={c.status === "resolved" ? "secondary" : "default"}
-                    >
-                      {c.status || "unread"}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-gray-700 break-words whitespace-pre-line">
-                    {c.message}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {c.createdAt ? new Date(c.createdAt).toLocaleString() : ""}
-                  </p>
-                </div>
+            <td className="px-4 py-3.5 whitespace-nowrap text-[11px] text-neutral-500 tabular-nums">
+              {c.createdAt ? new Date(c.createdAt).toLocaleString() : "—"}
+            </td>
 
-                <div className="flex flex-wrap gap-2 shrink-0">
-                  <Button size="sm" variant="outline" asChild>
-                    <a href={`mailto:${c.email}?subject=Re: Your StayLux Inquiry`}>
-                      Reply via Email
-                    </a>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => handleToggleContact(c)}
+            <td className="px-4 py-3.5 whitespace-nowrap">
+              <FilamentBadge tone={isResolved ? "success" : "warning"}>
+                {isResolved ? "Resolved" : "Unread"}
+              </FilamentBadge>
+            </td>
+
+            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+              <div className="inline-flex items-center justify-end gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  asChild
+                  className="h-7 px-2.5 text-[11px] rounded-md gap-1"
+                >
+                  <a
+                    href={`mailto:${c.email}?subject=Re: Your StayLux Inquiry`}
                   >
-                    {c.status === "resolved" ? "Mark Unread" : "Mark Resolved"}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-    </div>
+                    <Mail className="h-3 w-3" />
+                    Reply
+                  </a>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleToggleContact(c)}
+                  className="h-7 px-2.5 text-[11px] rounded-md gap-1 text-neutral-700 hover:bg-neutral-100"
+                >
+                  {isResolved ? (
+                    <>
+                      <RotateCcw className="h-3 w-3" />
+                      Reopen
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                      Resolve
+                    </>
+                  )}
+                </Button>
+              </div>
+            </td>
+          </>
+        );
+      }}
+    />
   );
 }
