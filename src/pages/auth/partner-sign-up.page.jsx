@@ -18,7 +18,7 @@ const PartnerSignUpPage = () => {
       return <Navigate to="/admin" replace />;
     }
     if (!role && user.unsafeMetadata?.intendedRole === "hotel_partner") {
-      return <Navigate to="/partner/onboarding" replace />;
+      return <Navigate to="/become-partner#partner-portal-section" replace />;
     }
 
     return (
@@ -70,9 +70,10 @@ const PartnerSignUpPage = () => {
           Create Hotel Partner Account
         </h1>
         <p className="text-xs text-neutral-300 leading-relaxed">
-          Register your dedicated business login to access the Hotel Partner
-          Portal automatically, add your properties for Admin approval, and
-          manage room availability and net payouts.
+          Sign up with Google, Facebook, or Email, then complete the Hotel
+          Partner Acceptance Form. Once StayLux Admin approves your application,
+          you&apos;ll receive a welcome email to sign in and set up your Payout
+          Bank Details.
         </p>
       </div>
 

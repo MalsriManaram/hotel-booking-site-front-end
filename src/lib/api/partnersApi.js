@@ -6,6 +6,18 @@ export const partnersApi = baseApi.injectEndpoints({
       query: () => "partners/me",
       providesTags: ["PartnerApplications"],
     }),
+    getMyPartnerProfile: builder.query({
+      query: () => "partners/profile",
+      providesTags: ["PartnerApplications", "PartnerHotels"],
+    }),
+    updateMyPartnerProfile: builder.mutation({
+      query: (body) => ({
+        url: "partners/profile",
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["PartnerApplications", "PartnerHotels", "PartnerFinance"],
+    }),
     claimPartnerRole: builder.mutation({
       query: () => ({
         url: "partners/claim-partner-role",
@@ -44,6 +56,18 @@ export const partnersApi = baseApi.injectEndpoints({
       query: () => "partners/admin",
       providesTags: ["PartnerApplications"],
     }),
+    getAdminPartnerUsers: builder.query({
+      query: () => "partners/admin/users",
+      providesTags: ["PartnerApplications"],
+    }),
+    createPartnerManuallyAdmin: builder.mutation({
+      query: (body) => ({
+        url: "partners/admin/create",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["PartnerApplications", "AdminStats"],
+    }),
     reviewPartnerApplication: builder.mutation({
       query: ({ id, status, rejectionReason }) => ({
         url: `partners/admin/${id}/review`,
@@ -65,12 +89,16 @@ export const partnersApi = baseApi.injectEndpoints({
 
 export const {
   useGetMyPartnerStatusQuery,
+  useGetMyPartnerProfileQuery,
+  useUpdateMyPartnerProfileMutation,
   useClaimPartnerRoleMutation,
   useClaimUserRoleMutation,
   useSubmitPartnerApplicationMutation,
   useDeleteMyPartnerProfileMutation,
   useDeleteMyGuestAccountMutation,
   useGetAdminPartnerApplicationsQuery,
+  useGetAdminPartnerUsersQuery,
+  useCreatePartnerManuallyAdminMutation,
   useReviewPartnerApplicationMutation,
   useRevokePartnerAccessMutation,
 } = partnersApi;

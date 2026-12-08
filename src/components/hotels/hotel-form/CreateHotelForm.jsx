@@ -3,6 +3,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { ShieldCheck } from "lucide-react";
 import {
   useCreateHotelMutation,
   useUpdateHotelMutation,
@@ -417,10 +418,14 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       if (isEditMode) {
         if (isPartnerMode) {
           await updatePartnerHotel({ id: initialData._id, ...payload }).unwrap();
+          toast.success(
+            "Hotel details updated & submitted for StayLux Admin verification!",
+            { id: toastId }
+          );
         } else {
           await updateHotel({ id: initialData._id, ...payload }).unwrap();
+          toast.success("Hotel updated successfully", { id: toastId });
         }
-        toast.success("Hotel updated successfully", { id: toastId });
       } else {
         if (isPartnerMode) {
           await createPartnerHotel(payload).unwrap();
@@ -448,6 +453,19 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
 
   return (
     <div className="py-2">
+      {isPartnerMode && (
+        <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 flex items-start gap-2.5 text-xs text-amber-950">
+          <ShieldCheck className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>Admin Verification Notice:</strong> Submitting a new hotel
+            or editing property details sends your listing for StayLux Admin
+            verification before going live. Need to change room counts or
+            block dates? Use the{" "}
+            <strong>Room Availability (Instant)</strong> tab — room availability
+            updates apply immediately without waiting for approval.
+          </p>
+        </div>
+      )}
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
@@ -785,6 +803,10 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
             <Button type="submit" disabled={isSaving} className="px-7">
               {isSaving
                 ? "Saving..."
+                : isPartnerMode
+                ? isEditMode
+                  ? "Save & Submit for Verification"
+                  : "Submit Property for Verification"
                 : isEditMode
                 ? "Save Hotel Changes"
                 : "Create Hotel"}

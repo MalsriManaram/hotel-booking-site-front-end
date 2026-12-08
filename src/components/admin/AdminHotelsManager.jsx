@@ -15,6 +15,8 @@ import {
   useGetAdminAllHotelsQuery,
   useDeleteHotelMutation,
   useUpdateHotelApprovalMutation,
+  useUpdateHotelMutation,
+  useGetAdminPartnerUsersQuery,
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import CreateHotelForm from "@/components/hotels/hotel-form/CreateHotelForm";
@@ -40,6 +42,13 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export default function AdminHotelsManager() {
   const [creatingHotel, setCreatingHotel] = useState(false);
@@ -50,12 +59,16 @@ export default function AdminHotelsManager() {
   const { formatPrice } = useCurrency();
   const [deleteHotel] = useDeleteHotelMutation();
   const [updateApproval] = useUpdateHotelApprovalMutation();
+  const [updateHotel] = useUpdateHotelMutation();
   const {
     data: hotelsData = [],
     isLoading,
     isError,
     refetch,
   } = useGetAdminAllHotelsQuery();
+  const { data: partnerUsersData } = useGetAdminPartnerUsersQuery();
+  const partnerUsers = partnerUsersData?.partners || [];
+  const partnerById = new Map(partnerUsers.map((p) => [p.id, p]));
 
   const hotelList = Array.isArray(hotelsData)
     ? hotelsData
@@ -67,6 +80,21 @@ export default function AdminHotelsManager() {
       toast.success(`Deleted ${name}`);
     } catch {
       toast.error("Failed to delete hotel");
+    }
+  };
+
+  const handleAssignPartner = async (hotel, nextOwnerId) => {
+    const ownerValue = nextOwnerId === "__unassigned__" ? null : nextOwnerId;
+    try {
+      await updateHotel({ id: hotel._id, ownerId: ownerValue }).unwrap();
+      const target = ownerValue ? partnerById.get(ownerValue) : null;
+      toast.success(
+        target
+          ? `Assigned "${hotel.name}" to ${target.name}`
+          : `Unassigned partner from "${hotel.name}"`
+      );
+    } catch (err) {
+      toast.error(err?.data?.message || "Failed to assign hotel partner");
     }
   };
 
@@ -219,6 +247,34 @@ export default function AdminHotelsManager() {
                         ? ` • Internal WA: ${hotel.whatsappNumber}`
                         : ""}
                     </p>
+                    <div className="pt-1.5 flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-semibold text-neutral-600">
+                        Partner:
+                      </span>
+                      <Select
+                        value={hotel.ownerId || "__unassigned__"}
+                        onValueChange={(val) => handleAssignPartner(hotel, val)}
+                      >
+                        <SelectTrigger className="h-7 w-56 text-[11px] bg-white">
+                          <SelectValue placeholder="Unassigned (Platform)" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__unassigned__">
+                            Unassigned (Platform)
+                          </SelectItem>
+                          {partnerUsers.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {p.name}
+                              {p.email
+                                ? ` (${p.email})`
+                                : p.username
+                                ? ` (@${p.username})`
+                                : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {st !== "approved" && (
                         <Button

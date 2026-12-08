@@ -80,6 +80,15 @@ const App = () => {
                     element={<Navigate to="/admin/sign-in" replace />}
                   />
 
+                  {/* Dedicated Full-Viewport Admin & Hotel Partner Portals (No Consumer Header/Footer) */}
+                  <Route element={<AdminProtectedLayout />}>
+                    <Route path="/admin" element={<AdminDashboardPage />} />
+                  </Route>
+
+                  <Route element={<PartnerProtectedLayout />}>
+                    <Route path="/partner" element={<PartnerDashboardPage />} />
+                  </Route>
+
                   <Route element={<MainLayout />}>
                     {/* Guest-facing pages: hidden from admins & partners */}
                     <Route element={<PublicSiteLayout />}>
@@ -100,14 +109,6 @@ const App = () => {
 
                     <Route element={<ProtectedLayout />}>
                       <Route path="/account" element={<AccountPage />} />
-                    </Route>
-
-                    <Route element={<AdminProtectedLayout />}>
-                      <Route path="/admin" element={<AdminDashboardPage />} />
-                    </Route>
-
-                    <Route element={<PartnerProtectedLayout />}>
-                      <Route path="/partner" element={<PartnerDashboardPage />} />
                     </Route>
 
                     {/* Separated Guest & Hotel Partner Clerk Auth Portals */}

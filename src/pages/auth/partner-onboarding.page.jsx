@@ -33,17 +33,30 @@ const PartnerOnboardingPage = () => {
 
     (async () => {
       try {
-        await claimPartnerRole().unwrap();
+        const res = await claimPartnerRole().unwrap();
         await user.reload();
         if (session?.reload) {
           await session.reload();
         }
-        toast.success("Hotel Partner account activated! Welcome to StayLux.");
-        navigate("/partner", { replace: true });
+        if (res?.role === "hotel_partner") {
+          toast.success("Welcome back to the StayLux Hotel Partner Portal!");
+          navigate("/partner", { replace: true });
+        } else {
+          if (res?.status === "pending") {
+            toast.info(
+              "Your Hotel Partner Acceptance Form is currently under StayLux Admin review."
+            );
+          } else {
+            toast.success(
+              "Account signed in! Please complete the Hotel Partner Acceptance Form for Admin review."
+            );
+          }
+          navigate("/become-partner#partner-portal-section", { replace: true });
+        }
       } catch (err) {
         setErrorMsg(
           err?.data?.message ||
-            "Could not activate Hotel Partner role on this account."
+            "Could not prepare Hotel Partner onboarding on this account."
         );
       }
     })();
@@ -92,11 +105,11 @@ const PartnerOnboardingPage = () => {
           <Building2 className="h-7 w-7" />
         </div>
         <h1 className="font-display text-2xl font-bold">
-          Setting Up Your Partner Portal…
+          Preparing Your Partner Onboarding…
         </h1>
         <p className="text-xs text-neutral-300 leading-relaxed">
-          Activating your StayLux Hotel Partner account automatically. This only
-          takes a moment.
+          Checking your Hotel Partner status and directing you to the right
+          step. This only takes a moment.
         </p>
         <Loader2 className="h-6 w-6 animate-spin text-amber-400 mx-auto" />
       </div>

@@ -21,7 +21,7 @@ const PartnerProtectedLayout = () => {
   }
 
   if (!role && user?.unsafeMetadata?.intendedRole === "hotel_partner") {
-    return <Navigate to="/partner/onboarding" replace />;
+    return <Navigate to="/become-partner#partner-portal-section" replace />;
   }
 
   if (!isPartner) {

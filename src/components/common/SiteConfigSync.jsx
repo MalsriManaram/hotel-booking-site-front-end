@@ -33,7 +33,8 @@ const SiteConfigSync = () => {
       typeof window !== "undefined" ? window.location.pathname : "";
     if (
       path.startsWith("/partner/onboarding") ||
-      path.startsWith("/partner/sign-up")
+      path.startsWith("/partner/sign-up") ||
+      path.startsWith("/partner/sign-in")
     ) {
       return;
     }

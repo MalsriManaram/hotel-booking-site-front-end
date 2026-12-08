@@ -18,7 +18,7 @@ const PartnerSignInPage = () => {
       return <Navigate to="/admin" replace />;
     }
     if (!role && user.unsafeMetadata?.intendedRole === "hotel_partner") {
-      return <Navigate to="/partner/onboarding" replace />;
+      return <Navigate to="/become-partner#partner-portal-section" replace />;
     }
 
     return (
@@ -70,8 +70,9 @@ const PartnerSignInPage = () => {
           Hotel Partner Sign In
         </h1>
         <p className="text-xs text-neutral-300 leading-relaxed">
-          Sign in with your StayLux Hotel Partner account to manage properties,
-          room availability, seasonal offers, and scheduled payouts.
+          Sign in with Google, Facebook, Email, or the One-Time Password sent by
+          StayLux Admin. New partner accounts will complete the Partner
+          Acceptance Form for Admin review.
         </p>
       </div>
 
@@ -79,7 +80,7 @@ const PartnerSignInPage = () => {
         routing="path"
         path="/partner/sign-in"
         signUpUrl="/partner/sign-up"
-        forceRedirectUrl="/partner"
+        forceRedirectUrl="/partner/onboarding"
       />
 
       <div className="mt-6 flex flex-col sm:flex-row items-center gap-3 text-xs text-neutral-400">

@@ -35,6 +35,46 @@
   }
 }
 
+/* Dedicated Admin & Hotel Partner Portal Theme Tokens */
+[data-portal="admin"] {
+  --portal-canvas: #f4f2ec;
+  --portal-surface: #ffffff;
+  --portal-rail: #0b0c10;
+  --portal-rail-elevated: #14161d;
+  --portal-rail-border: rgba(245, 184, 65, 0.16);
+  --portal-accent: #eab308;
+  --portal-accent-strong: #ca8a04;
+  --portal-accent-soft: rgba(234, 179, 8, 0.14);
+  --portal-accent-text: #fde047;
+}
+
+[data-portal="partner"] {
+  --portal-canvas: #f3f5f3;
+  --portal-surface: #ffffff;
+  --portal-rail: #081513;
+  --portal-rail-elevated: #0f2420;
+  --portal-rail-border: rgba(52, 211, 153, 0.16);
+  --portal-accent: #10b981;
+  --portal-accent-strong: #059669;
+  --portal-accent-soft: rgba(16, 185, 129, 0.15);
+  --portal-accent-text: #6ee7b7;
+}
+
+.portal-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.portal-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.portal-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+.portal-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
 /* Dual-thumb price range slider: two stacked native range inputs */
 @layer components {
   .range-thumb {
