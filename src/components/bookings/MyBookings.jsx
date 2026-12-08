@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import {
   useGetBookingsbyUserIdQuery,
   useCancelBookingMutation,
+  useRequestBookingRefundMutation,
   useDeleteOldBookingUserMutation,
   useSubmitPaymentProofMutation,
 } from "@/lib/api";
@@ -37,6 +38,7 @@ import { FaMapMarkerAlt, FaBed, FaWhatsapp } from "react-icons/fa";
 import {
   AlertTriangle,
   ArrowRight,
+  Banknote,
   Building2,
   Calendar,
   Clock,
@@ -77,6 +79,20 @@ const getBookingStatusMeta = (booking) => {
   const paymentStatus = booking.paymentStatus;
 
   if (["Canceled", "No_Show", "Expired"].includes(status)) {
+    if (booking.refundStatus === "Refund_Pending") {
+      return {
+        label: "Canceled · Refund Pending",
+        className:
+          "bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-50",
+      };
+    }
+    if (booking.refundStatus === "Refunded") {
+      return {
+        label: "Canceled · Refunded",
+        className:
+          "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-50",
+      };
+    }
     return {
       label: status === "No_Show" ? "No-Show" : status,
       className:
@@ -140,6 +156,8 @@ const MyBookings = () => {
     skip: !userId,
   });
   const [cancelBooking, { isLoading: isCanceling }] = useCancelBookingMutation();
+  const [requestRefund, { isLoading: isRequestingRefund }] =
+    useRequestBookingRefundMutation();
   const [deleteOldBooking, { isLoading: isDeletingOld }] =
     useDeleteOldBookingUserMutation();
   const [submitProof, { isLoading: isUploadingProof }] =
@@ -162,10 +180,15 @@ const MyBookings = () => {
   const [proofRef, setProofRef] = useState("");
   const [proofSlip, setProofSlip] = useState("");
   const [viewSlipBooking, setViewSlipBooking] = useState(null);
+  const [viewRefundSlipBooking, setViewRefundSlipBooking] = useState(null);
 
-  // Cancellation + Refund bank details modal state
+  // Cancellation modal state (unpaid / no-slip bookings)
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState("");
+
+  // Dedicated Refund Request modal state (strictly for verified bank-slip paid bookings)
+  const [refundTarget, setRefundTarget] = useState(null);
+  const [refundReasonInput, setRefundReasonInput] = useState("");
   const [refundBank, setRefundBank] = useState({
     bankName: "",
     branchName: "",
@@ -224,10 +247,13 @@ const MyBookings = () => {
   const handleConfirmCancel = async (e) => {
     e.preventDefault();
     if (!cancelTarget) return;
-    const isPaid =
-      cancelTarget.paymentStatus === "Paid" || cancelTarget.adminConfirmed;
+    const isPaidWithSlip =
+      (cancelTarget.paymentStatus === "Paid" || cancelTarget.adminConfirmed) &&
+      Boolean(cancelTarget.paymentProofImage) &&
+      Number(cancelTarget.finalAmount ?? cancelTarget.payment) > 0;
+
     if (
-      isPaid &&
+      isPaidWithSlip &&
       (!refundBank.bankName.trim() ||
         !refundBank.accountName.trim() ||
         !refundBank.accountNumber.trim())
@@ -242,7 +268,7 @@ const MyBookings = () => {
       const res = await cancelBooking({
         bookingId: cancelTarget._id,
         reason: cancelReason.trim(),
-        refundBankDetails: isPaid ? refundBank : undefined,
+        refundBankDetails: isPaidWithSlip ? refundBank : undefined,
       }).unwrap();
       toast.success(res.message || "Booking canceled");
       setCancelTarget(null);
@@ -255,6 +281,53 @@ const MyBookings = () => {
       });
     } catch (err) {
       toast.error(err?.data?.message || "Failed to cancel booking");
+    }
+  };
+
+  const handleOpenRefundModal = (booking) => {
+    setRefundTarget(booking);
+    setRefundReasonInput(booking.refundReason || "");
+    setRefundBank({
+      bankName: booking.refundBankDetails?.bankName || "",
+      branchName: booking.refundBankDetails?.branchName || "",
+      accountName: booking.refundBankDetails?.accountName || "",
+      accountNumber: booking.refundBankDetails?.accountNumber || "",
+    });
+  };
+
+  const handleSubmitRefundRequest = async (e) => {
+    e.preventDefault();
+    if (!refundTarget) return;
+    if (
+      !refundBank.bankName.trim() ||
+      !refundBank.accountName.trim() ||
+      !refundBank.accountNumber.trim()
+    ) {
+      toast.error(
+        "Please enter your Bank Name, Account Holder Name, and Account Number so StayLux Admin can transfer your refund."
+      );
+      return;
+    }
+    try {
+      const res = await requestRefund({
+        id: refundTarget._id,
+        refundBankDetails: refundBank,
+        reason: refundReasonInput.trim(),
+      }).unwrap();
+      toast.success(
+        res?.message ||
+          "Refund request submitted! StayLux Admin will process your transfer shortly."
+      );
+      setRefundTarget(null);
+      setRefundReasonInput("");
+      setRefundBank({
+        bankName: "",
+        branchName: "",
+        accountName: "",
+        accountNumber: "",
+      });
+    } catch (err) {
+      toast.error(err?.data?.message || "Could not submit refund request");
     }
   };
 
@@ -433,6 +506,13 @@ const MyBookings = () => {
                 );
                 const isPaidConfirmed =
                   booking.paymentStatus === "Paid" || booking.adminConfirmed;
+                const paidAmount =
+                  Number(booking.finalAmount ?? booking.payment) || 0;
+                // Refunds are strictly allowed ONLY after payment is verified with a bank slip
+                const isPaidWithBankSlip =
+                  isPaidConfirmed &&
+                  Boolean(booking.paymentProofImage) &&
+                  paidAmount > 0;
                 const daysUntilArrival =
                   (new Date(booking.arrivalDate).getTime() - Date.now()) /
                   86_400_000;
@@ -440,6 +520,12 @@ const MyBookings = () => {
                   isPaidConfirmed &&
                   ["Confirmed", "Ongoing"].includes(booking.status) &&
                   daysUntilArrival >= freeCancelDays;
+                const canRequestRefund =
+                  isPaidWithBankSlip &&
+                  (booking.refundStatus === "None" || !booking.refundStatus) &&
+                  ((["Confirmed", "Ongoing"].includes(booking.status) &&
+                    daysUntilArrival >= freeCancelDays) ||
+                    booking.status === "Canceled");
                 const isNonRefundableWindow =
                   isPaidConfirmed &&
                   ["Confirmed", "Ongoing"].includes(booking.status) &&
@@ -464,6 +550,9 @@ const MyBookings = () => {
                   booking.adminConfirmed ||
                   (adminSupportWaUrl && !isInactive) ||
                   canSelfCancelPaid ||
+                  canRequestRefund ||
+                  (booking.refundStatus === "Refunded" &&
+                    Boolean(booking.refundProofImage)) ||
                   isNonRefundableWindow ||
                   canDeleteOldBooking;
 
@@ -738,7 +827,38 @@ const MyBookings = () => {
                                 </Button>
                               )}
 
-                            {(isUnpaidPending || canSelfCancelPaid) && (
+                            {booking.refundStatus === "Refunded" &&
+                              booking.refundProofImage && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    setViewRefundSlipBooking(booking)
+                                  }
+                                  className="h-8 px-3 text-xs rounded-lg border-emerald-200 text-emerald-800 hover:bg-emerald-50 gap-1.5"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  Refund Slip
+                                </Button>
+                              )}
+
+                            {canRequestRefund && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={isRequestingRefund}
+                                onClick={() => handleOpenRefundModal(booking)}
+                                className="h-8 px-3 text-xs rounded-lg text-blue-700 border-blue-200 bg-blue-50/70 hover:bg-blue-100 hover:text-blue-800 font-semibold gap-1.5"
+                              >
+                                <Banknote className="h-3.5 w-3.5" />
+                                {booking.status === "Canceled"
+                                  ? "Request Refund"
+                                  : "Cancel & Request Refund"}
+                              </Button>
+                            )}
+
+                            {(isUnpaidPending ||
+                              (canSelfCancelPaid && !canRequestRefund)) && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -746,7 +866,7 @@ const MyBookings = () => {
                                 onClick={() => setCancelTarget(booking)}
                                 className="h-8 px-3 text-xs rounded-lg text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
                               >
-                                {isPaidConfirmed ? "Cancel & Refund" : "Cancel"}
+                                Cancel
                               </Button>
                             )}
 
@@ -1032,7 +1152,142 @@ const MyBookings = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Cancel & 7-Day Bank Refund Modal */}
+      {/* Refund Transfer Proof Slip Preview Modal */}
+      <Dialog
+        open={Boolean(viewRefundSlipBooking)}
+        onOpenChange={(v) => !v && setViewRefundSlipBooking(null)}
+      >
+        <DialogContent className="max-w-xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              Bank Refund Transfer Slip — {viewRefundSlipBooking?.bookingRef}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Refunded{" "}
+              {formatPrice(Number(viewRefundSlipBooking?.refundAmount) || 0)}
+              {viewRefundSlipBooking?.refundReference
+                ? ` · Ref: ${viewRefundSlipBooking.refundReference}`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {viewRefundSlipBooking?.refundProofImage && (
+            <img
+              src={viewRefundSlipBooking.refundProofImage}
+              alt="Bank refund transfer slip"
+              className="w-full max-h-[65vh] object-contain rounded-xl border"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Dedicated Bank Refund Request Modal (ONLY for Paid-With-Bank-Slip Bookings) */}
+      <Dialog
+        open={Boolean(refundTarget)}
+        onOpenChange={(v) => !v && setRefundTarget(null)}
+      >
+        <DialogContent className="max-w-lg rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {refundTarget?.status === "Canceled"
+                ? `Request Bank Refund (${refundTarget?.bookingRef})`
+                : `Cancel & Request Full Bank Refund (${refundTarget?.bookingRef})`}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {refundTarget?.status === "Canceled"
+                ? `Your payment of ${formatPrice(
+                    refundTarget?.finalAmount ?? refundTarget?.payment ?? 0
+                  )} was verified via bank slip. Enter your bank account below so StayLux Admin can transfer your refund (3–5 business days).`
+                : `Your verified bank transfer payment of ${formatPrice(
+                    refundTarget?.finalAmount ?? refundTarget?.payment ?? 0
+                  )} qualifies for a 100% refund (at least ${freeCancelDays} days before arrival). Your rooms will be released immediately and StayLux Admin will transfer your refund within 3–5 business days.`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmitRefundRequest} className="space-y-3">
+            <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-2.5">
+              <p className="text-xs font-bold text-blue-950">
+                Your Bank Account for Refund Transfer *
+              </p>
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <Input
+                  required
+                  placeholder="Bank Name *"
+                  value={refundBank.bankName}
+                  onChange={(e) =>
+                    setRefundBank((p) => ({ ...p, bankName: e.target.value }))
+                  }
+                />
+                <Input
+                  placeholder="Branch Name"
+                  value={refundBank.branchName}
+                  onChange={(e) =>
+                    setRefundBank((p) => ({
+                      ...p,
+                      branchName: e.target.value,
+                    }))
+                  }
+                />
+                <Input
+                  required
+                  placeholder="Account Holder Name *"
+                  value={refundBank.accountName}
+                  onChange={(e) =>
+                    setRefundBank((p) => ({
+                      ...p,
+                      accountName: e.target.value,
+                    }))
+                  }
+                />
+                <Input
+                  required
+                  placeholder="Account Number *"
+                  value={refundBank.accountNumber}
+                  onChange={(e) =>
+                    setRefundBank((p) => ({
+                      ...p,
+                      accountNumber: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold block mb-1">
+                Reason for Refund (Optional)
+              </label>
+              <Input
+                value={refundReasonInput}
+                onChange={(e) => setRefundReasonInput(e.target.value)}
+                placeholder="Change of travel plans, etc."
+              />
+            </div>
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRefundTarget(null)}
+              >
+                Close
+              </Button>
+              <Button
+                type="submit"
+                disabled={isRequestingRefund}
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                {isRequestingRefund
+                  ? "Submitting..."
+                  : refundTarget?.status === "Canceled"
+                  ? "Submit Refund Request"
+                  : "Confirm Cancel & Request Refund"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel Modal (Unpaid Holds & Non-Slip Bookings) */}
       <Dialog
         open={Boolean(cancelTarget)}
         onOpenChange={(v) => !v && setCancelTarget(null)}
@@ -1040,71 +1295,16 @@ const MyBookings = () => {
         <DialogContent className="max-w-lg rounded-2xl">
           <DialogHeader>
             <DialogTitle>
-              {cancelTarget?.paymentStatus === "Paid" ||
-              cancelTarget?.adminConfirmed
-                ? `Cancel & Request Full Refund (${cancelTarget?.bookingRef})`
-                : `Cancel Unpaid Hold (${cancelTarget?.bookingRef})`}
+              Cancel Booking ({cancelTarget?.bookingRef})
             </DialogTitle>
             <DialogDescription className="text-xs">
-              {cancelTarget?.paymentStatus === "Paid" ||
-              cancelTarget?.adminConfirmed
-                ? `Your booking qualifies for a 100% bank refund (canceled at least ${freeCancelDays} days before arrival). The hotel will be notified automatically and your rooms released.`
-                : "Your held rooms will be released immediately with no charges."}
+              Your held rooms will be released immediately with no charges.
+              (Refunds apply only to bookings paid with a verified bank transfer
+              slip.)
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleConfirmCancel} className="space-y-3">
-            {(cancelTarget?.paymentStatus === "Paid" ||
-              cancelTarget?.adminConfirmed) && (
-              <div className="rounded-xl border bg-neutral-50 p-3.5 space-y-2.5">
-                <p className="text-xs font-bold text-neutral-800">
-                  Your Bank Account for Refund Transfer *
-                </p>
-                <div className="grid sm:grid-cols-2 gap-2.5">
-                  <Input
-                    required
-                    placeholder="Bank Name *"
-                    value={refundBank.bankName}
-                    onChange={(e) =>
-                      setRefundBank((p) => ({ ...p, bankName: e.target.value }))
-                    }
-                  />
-                  <Input
-                    placeholder="Branch Name"
-                    value={refundBank.branchName}
-                    onChange={(e) =>
-                      setRefundBank((p) => ({
-                        ...p,
-                        branchName: e.target.value,
-                      }))
-                    }
-                  />
-                  <Input
-                    required
-                    placeholder="Account Holder Name *"
-                    value={refundBank.accountName}
-                    onChange={(e) =>
-                      setRefundBank((p) => ({
-                        ...p,
-                        accountName: e.target.value,
-                      }))
-                    }
-                  />
-                  <Input
-                    required
-                    placeholder="Account Number *"
-                    value={refundBank.accountNumber}
-                    onChange={(e) =>
-                      setRefundBank((p) => ({
-                        ...p,
-                        accountNumber: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
             <div>
               <label className="text-xs font-semibold block mb-1">
                 Cancellation Reason (Optional)
@@ -1129,12 +1329,7 @@ const MyBookings = () => {
                 variant="destructive"
                 disabled={isCanceling}
               >
-                {isCanceling
-                  ? "Canceling..."
-                  : cancelTarget?.paymentStatus === "Paid" ||
-                    cancelTarget?.adminConfirmed
-                  ? "Confirm Cancel & Request Refund"
-                  : "Yes, Cancel Booking"}
+                {isCanceling ? "Canceling..." : "Yes, Cancel Booking"}
               </Button>
             </DialogFooter>
           </form>

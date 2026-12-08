@@ -76,6 +76,22 @@ export const bookingsApi = baseApi.injectEndpoints({
         "PartnerStats",
       ],
     }),
+    requestBookingRefund: builder.mutation({
+      query: ({ id, refundBankDetails, reason }) => ({
+        url: `bookings/${id}/request-refund`,
+        method: "POST",
+        body: { refundBankDetails, reason },
+      }),
+      invalidatesTags: [
+        "Bookings",
+        "Availability",
+        "AdminStats",
+        "AdminFinance",
+        "PartnerBookings",
+        "PartnerFinance",
+        "PartnerStats",
+      ],
+    }),
     deleteOldBookingUser: builder.mutation({
       query: (id) => ({
         url: `bookings/user/${id}`,
@@ -107,10 +123,10 @@ export const bookingsApi = baseApi.injectEndpoints({
       ],
     }),
     markBookingRefundedAdmin: builder.mutation({
-      query: ({ id, refundReference }) => ({
+      query: ({ id, refundReference, refundProofImage }) => ({
         url: `bookings/${id}/refund`,
         method: "PATCH",
-        body: { refundReference },
+        body: { refundReference, refundProofImage },
       }),
       invalidatesTags: ["Bookings", "AdminStats", "AdminFinance"],
     }),
@@ -142,6 +158,7 @@ export const {
   useSubmitPaymentProofMutation,
   useRejectPaymentProofAdminMutation,
   useCancelBookingMutation,
+  useRequestBookingRefundMutation,
   useDeleteOldBookingUserMutation,
   useDeleteOldBookingPartnerMutation,
   useUpdateBookingStatusAdminMutation,

@@ -2,10 +2,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Eye,
   Landmark,
+  Lock,
   MessageCircle,
   MessageSquare,
   RefreshCw,
@@ -23,6 +26,7 @@ import {
 } from "@/lib/api";
 import { useCurrency } from "@/lib/currency";
 import { formatHoldExpiry } from "@/lib/dateUtils";
+import { compressImageFile } from "@/lib/imageUtils";
 import {
   FilamentBadge,
   FilamentTable,
@@ -32,9 +36,12 @@ import AdminGuestSlipUploadDialog from "@/components/admin/AdminGuestSlipUploadD
 import PartnerPayoutProofDialog from "@/components/admin/PartnerPayoutProofDialog";
 import PayoutCommunicationDialog from "@/components/portal/PayoutCommunicationDialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -125,6 +132,10 @@ export default function AdminBookingsManager({
   const [chatBookingId, setChatBookingId] = useState(null);
   const [rejectSlipTarget, setRejectSlipTarget] = useState(null);
   const [refundBookingTarget, setRefundBookingTarget] = useState(null);
+  const [refundRefInput, setRefundRefInput] = useState("");
+  const [refundProofSlip, setRefundProofSlip] = useState("");
+  const [copiedRefundBank, setCopiedRefundBank] = useState(false);
+  const [refundProofPreview, setRefundProofPreview] = useState(null);
   const [updateBookingStatus, { isLoading: isUpdatingBooking }] =
     useUpdateBookingStatusAdminMutation();
   const [rejectSlip, { isLoading: isRejectingSlip }] =
@@ -206,6 +217,40 @@ export default function AdminBookingsManager({
 
   const handleMarkRefunded = (booking) => {
     setRefundBookingTarget(booking);
+    setRefundRefInput(
+      `REF-${booking.bookingRef || booking._id.slice(-6)}`
+    );
+    setRefundProofSlip(booking.refundProofImage || "");
+    setCopiedRefundBank(false);
+  };
+
+  const handleRefundSlipUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file);
+      setRefundProofSlip(compressed);
+      toast.success("Refund transfer proof attached");
+    } catch {
+      toast.error("Could not process refund proof image");
+    }
+  };
+
+  const handleCopyRefundBank = () => {
+    const bd = refundBookingTarget?.refundBankDetails;
+    if (!bd) return;
+    const text = [
+      bd.bankName ? `Bank: ${bd.bankName}` : "",
+      bd.branchName ? `Branch: ${bd.branchName}` : "",
+      bd.accountName ? `Account Holder: ${bd.accountName}` : "",
+      bd.accountNumber ? `Account Number: ${bd.accountNumber}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    navigator.clipboard?.writeText(text);
+    setCopiedRefundBank(true);
+    toast.success("Guest refund bank details copied");
+    setTimeout(() => setCopiedRefundBank(false), 2000);
   };
 
   const handleConfirmRejectSlip = async (reason) => {
@@ -264,15 +309,23 @@ export default function AdminBookingsManager({
     }
   };
 
-  const handleConfirmRefund = async (ref) => {
+  const handleConfirmRefund = async (e) => {
+    e?.preventDefault?.();
     if (!refundBookingTarget) return;
+    if (!refundRefInput.trim()) {
+      toast.error("Please enter a bank refund transfer reference");
+      return;
+    }
     try {
       const res = await markRefunded({
         id: refundBookingTarget._id,
-        refundReference: ref.trim(),
+        refundReference: refundRefInput.trim(),
+        refundProofImage: refundProofSlip || undefined,
       }).unwrap();
       toast.success(res.message || "Refund marked complete");
       setRefundBookingTarget(null);
+      setRefundRefInput("");
+      setRefundProofSlip("");
     } catch (err) {
       toast.error(err?.data?.message || "Failed to mark refund sent");
     }
@@ -455,15 +508,29 @@ export default function AdminBookingsManager({
           const finalAmt = Number(b.finalAmount ?? b.payment) || 0;
           const commAmt = Number(b.commissionAmount) || 0;
           const netAmt = Number(b.hotelNetAmount ?? finalAmt - commAmt) || 0;
+          const isInactiveRow = ["Canceled", "No_Show", "Expired"].includes(
+            b.status
+          );
+          const isCanceledByGuest =
+            b.status === "Canceled" && b.canceledBy === "guest";
           const isConfirmedActive =
             (b.adminConfirmed || b.paymentStatus === "Paid") &&
-            !["Canceled", "No_Show", "Expired"].includes(b.status) &&
+            !isInactiveRow &&
             !["Refund_Pending", "Refunded"].includes(b.refundStatus) &&
             netAmt > 0 &&
             finalAmt > 0;
           const partnerMsgCount =
             (Array.isArray(b.payoutMessages) ? b.payoutMessages.length : 0) ||
             (b.payoutDisputeNote ? 1 : 0);
+
+          const lockedPaymentMeta =
+            b.refundStatus === "Refunded"
+              ? { label: "Refunded", tone: "success" }
+              : b.refundStatus === "Refund_Pending"
+              ? { label: "Paid · Refund Due", tone: "danger" }
+              : b.paymentStatus === "Paid"
+              ? { label: "Paid (Bank Slip)", tone: "success" }
+              : { label: "Unpaid / Expired", tone: "neutral" };
 
           return (
             <>
@@ -532,30 +599,36 @@ export default function AdminBookingsManager({
               {/* Payment Verification */}
               <td className="px-4 py-3.5 min-w-[185px]">
                 <div className="space-y-1.5">
-                  <Select
-                    value={normalizeSelectPaymentStatus(b.paymentStatus)}
-                    onValueChange={(val) =>
-                      handleBookingChange(b._id, { paymentStatus: val })
-                    }
-                  >
-                    <SelectTrigger className="w-40 h-8 text-[11px] bg-white rounded-md">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Awaiting_Bank_Transfer">
-                        Awaiting Transfer
-                      </SelectItem>
-                      <SelectItem value="Proof_Submitted">
-                        Proof Submitted
-                      </SelectItem>
-                      <SelectItem value="Resubmission_Required">
-                        Resubmission (12h)
-                      </SelectItem>
-                      <SelectItem value="Paid">Paid / Verified</SelectItem>
-                      <SelectItem value="Refunded">Refunded</SelectItem>
-                      <SelectItem value="Expired">Expired</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  {isCanceledByGuest ? (
+                    <FilamentBadge tone={lockedPaymentMeta.tone} icon={Lock}>
+                      {lockedPaymentMeta.label}
+                    </FilamentBadge>
+                  ) : (
+                    <Select
+                      value={normalizeSelectPaymentStatus(b.paymentStatus)}
+                      onValueChange={(val) =>
+                        handleBookingChange(b._id, { paymentStatus: val })
+                      }
+                    >
+                      <SelectTrigger className="w-40 h-8 text-[11px] bg-white rounded-md">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Awaiting_Bank_Transfer">
+                          Awaiting Transfer
+                        </SelectItem>
+                        <SelectItem value="Proof_Submitted">
+                          Proof Submitted
+                        </SelectItem>
+                        <SelectItem value="Resubmission_Required">
+                          Resubmission (12h)
+                        </SelectItem>
+                        <SelectItem value="Paid">Paid / Verified</SelectItem>
+                        <SelectItem value="Refunded">Refunded</SelectItem>
+                        <SelectItem value="Expired">Expired</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
 
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {b.paymentProofImage ? (
@@ -583,7 +656,7 @@ export default function AdminBookingsManager({
                         )}
                       </>
                     ) : (
-                      !["Canceled", "Expired", "No_Show"].includes(b.status) && (
+                      !isInactiveRow && (
                         <Button
                           type="button"
                           size="sm"
@@ -610,35 +683,47 @@ export default function AdminBookingsManager({
                         Ref: {b.paymentReference}
                       </span>
                     )}
+                    {b.refundStatus === "Refunded" && b.refundProofImage && (
+                      <button
+                        type="button"
+                        onClick={() => setRefundProofPreview(b)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 text-[10px] font-semibold text-blue-800 hover:bg-blue-100 transition-colors"
+                        title="View bank refund proof slip"
+                      >
+                        <Eye className="h-3 w-3" />
+                        Refund Slip
+                      </button>
+                    )}
                   </div>
-                  {b.paymentStatus === "Resubmission_Required" && (
-                    <div className="space-y-0.5">
-                      <FilamentBadge tone="danger" icon={AlertTriangle}>
-                        Resubmit in 12h
-                      </FilamentBadge>
-                      {b.paymentExpiresAt && (() => {
-                        const exp = formatHoldExpiry(b.paymentExpiresAt);
-                        return exp.formatted ? (
-                          <p className="text-[10px] text-red-700 flex items-center gap-1">
-                            <Clock className="h-2.5 w-2.5 shrink-0" />
-                            <span>
-                              {exp.formatted} ({exp.remainingLabel})
-                            </span>
+                  {b.paymentStatus === "Resubmission_Required" &&
+                    !isInactiveRow && (
+                      <div className="space-y-0.5">
+                        <FilamentBadge tone="danger" icon={AlertTriangle}>
+                          Resubmit in 12h
+                        </FilamentBadge>
+                        {b.paymentExpiresAt && (() => {
+                          const exp = formatHoldExpiry(b.paymentExpiresAt);
+                          return exp.formatted ? (
+                            <p className="text-[10px] text-red-700 flex items-center gap-1">
+                              <Clock className="h-2.5 w-2.5 shrink-0" />
+                              <span>
+                                {exp.formatted} ({exp.remainingLabel})
+                              </span>
+                            </p>
+                          ) : null;
+                        })()}
+                        {b.paymentRejectionReason && (
+                          <p
+                            className="text-[10px] text-neutral-500 max-w-[175px] truncate"
+                            title={b.paymentRejectionReason}
+                          >
+                            {b.paymentRejectionReason}
                           </p>
-                        ) : null;
-                      })()}
-                      {b.paymentRejectionReason && (
-                        <p
-                          className="text-[10px] text-neutral-500 max-w-[175px] truncate"
-                          title={b.paymentRejectionReason}
-                        >
-                          {b.paymentRejectionReason}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                        )}
+                      </div>
+                    )}
                   {b.paymentStatus === "Awaiting_Bank_Transfer" &&
-                    !["Canceled", "Expired", "No_Show"].includes(b.status) &&
+                    !isInactiveRow &&
                     b.paymentExpiresAt && (() => {
                       const exp = formatHoldExpiry(b.paymentExpiresAt);
                       return exp.formatted ? (
@@ -740,29 +825,40 @@ export default function AdminBookingsManager({
               {/* Booking Status */}
               <td className="px-4 py-3.5 min-w-[145px]">
                 <div className="space-y-1.5">
-                  <Select
-                    value={normalizeSelectBookingStatus(b.status)}
-                    onValueChange={(val) =>
-                      handleBookingChange(b._id, { status: val })
-                    }
-                  >
-                    <SelectTrigger className="w-36 h-8 text-[11px] bg-white rounded-md">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Pending_Payment">
-                        Pending Payment
-                      </SelectItem>
-                      <SelectItem value="Confirmed">Confirmed</SelectItem>
-                      <SelectItem value="Checked_In">Checked In</SelectItem>
-                      <SelectItem value="Completed">Completed</SelectItem>
-                      <SelectItem value="Canceled">Canceled</SelectItem>
-                      <SelectItem value="No_Show">No-Show</SelectItem>
-                      <SelectItem value="Expired">Expired</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  {isCanceledByGuest ? (
+                    <div className="space-y-1">
+                      <FilamentBadge tone="danger" icon={Lock}>
+                        Canceled by Guest
+                      </FilamentBadge>
+                      <p className="text-[10px] text-neutral-400">
+                        Status locked
+                      </p>
+                    </div>
+                  ) : (
+                    <Select
+                      value={normalizeSelectBookingStatus(b.status)}
+                      onValueChange={(val) =>
+                        handleBookingChange(b._id, { status: val })
+                      }
+                    >
+                      <SelectTrigger className="w-36 h-8 text-[11px] bg-white rounded-md">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Pending_Payment">
+                          Pending Payment
+                        </SelectItem>
+                        <SelectItem value="Confirmed">Confirmed</SelectItem>
+                        <SelectItem value="Checked_In">Checked In</SelectItem>
+                        <SelectItem value="Completed">Completed</SelectItem>
+                        <SelectItem value="Canceled">Canceled</SelectItem>
+                        <SelectItem value="No_Show">No-Show</SelectItem>
+                        <SelectItem value="Expired">Expired</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
 
-                  {b.adminConfirmed && (
+                  {b.adminConfirmed && !isInactiveRow && (
                     <FilamentBadge tone="success" icon={CheckCircle2}>
                       Verified
                     </FilamentBadge>
@@ -990,42 +1086,196 @@ export default function AdminBookingsManager({
         isSubmitting={isRejectingSlip}
         onConfirm={handleConfirmRejectSlip}
       />
-      {/* Refund Transfer Reference Modal */}
-      <ActionPromptDialog
+      {/* Guest Bank Refund Processing Modal (with Guest Bank Details + Optional Proof Upload) */}
+      <Dialog
         open={Boolean(refundBookingTarget)}
-        onOpenChange={(open) => !open && setRefundBookingTarget(null)}
-        title={`Mark Refund Sent — ${
-          refundBookingTarget?.bookingRef ||
-          refundBookingTarget?._id?.slice(-6) ||
-          ""
-        }`}
-        description={
-          refundBookingTarget
-            ? `Record the bank refund reference for ${formatPrice(
-                refundBookingTarget.refundAmount ||
-                  refundBookingTarget.finalAmount ||
-                  refundBookingTarget.payment ||
-                  0
-              )} refunded to ${refundBookingTarget.firstName || "guest"}.`
-            : ""
-        }
-        tone="success"
-        inputType="text"
-        inputLabel="Bank Refund Reference"
-        inputPlaceholder="REF-SLX-2612-1234"
-        initialValue={
-          refundBookingTarget
-            ? `REF-${
-                refundBookingTarget.bookingRef ||
-                refundBookingTarget._id.slice(-6)
-              }`
-            : ""
-        }
-        required
-        confirmLabel="Confirm Refund Sent"
-        isSubmitting={isMarkingRefunded}
-        onConfirm={handleConfirmRefund}
-      />
+        onOpenChange={(open) => {
+          if (!open) {
+            setRefundBookingTarget(null);
+            setRefundProofSlip("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg rounded-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Process Guest Bank Refund —{" "}
+              {refundBookingTarget?.bookingRef ||
+                refundBookingTarget?._id?.slice(-6) ||
+                ""}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Transfer{" "}
+              <strong className="text-neutral-900">
+                {formatPrice(
+                  refundBookingTarget?.refundAmount ||
+                    refundBookingTarget?.finalAmount ||
+                    refundBookingTarget?.payment ||
+                    0
+                )}
+              </strong>{" "}
+              to{" "}
+              <strong>
+                {refundBookingTarget?.firstName} {refundBookingTarget?.lastName}
+              </strong>
+              , then record the refund reference and optional bank transfer slip
+              below.
+            </DialogDescription>
+          </DialogHeader>
+
+          {refundBookingTarget?.refundBankDetails?.accountNumber && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-blue-950">
+                  Guest Bank Account Details
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleCopyRefundBank}
+                  className="h-7 px-2 text-[11px] bg-white gap-1"
+                >
+                  {copiedRefundBank ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      Copy
+                    </>
+                  )}
+                </Button>
+              </div>
+              <p className="text-blue-950">
+                <strong>Bank:</strong>{" "}
+                {refundBookingTarget.refundBankDetails.bankName}
+                {refundBookingTarget.refundBankDetails.branchName
+                  ? ` (${refundBookingTarget.refundBankDetails.branchName})`
+                  : ""}
+              </p>
+              <p className="text-blue-950">
+                <strong>Account Holder:</strong>{" "}
+                {refundBookingTarget.refundBankDetails.accountName}
+              </p>
+              <p className="text-blue-950">
+                <strong>Account Number:</strong>{" "}
+                <span className="font-mono font-bold">
+                  {refundBookingTarget.refundBankDetails.accountNumber}
+                </span>
+              </p>
+            </div>
+          )}
+
+          {refundBookingTarget?.refundReason && (
+            <div className="rounded-xl border bg-neutral-50 px-3 py-2 text-xs text-neutral-700">
+              <strong>Guest Refund Note:</strong>{" "}
+              {refundBookingTarget.refundReason}
+            </div>
+          )}
+
+          <form onSubmit={handleConfirmRefund} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold block mb-1">
+                Bank Refund Transfer Reference *
+              </label>
+              <Input
+                required
+                value={refundRefInput}
+                onChange={(e) => setRefundRefInput(e.target.value)}
+                placeholder="REF-SLX-2612-1234"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold block mb-1">
+                Refund Transfer Proof Slip (Optional — shown to guest)
+              </label>
+              <label className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border border-dashed border-blue-300 bg-blue-50/40 text-xs font-medium text-neutral-800 hover:bg-blue-50 cursor-pointer">
+                <Upload className="h-4 w-4 text-blue-600" />
+                <span>
+                  {refundProofSlip
+                    ? "Refund Proof Slip Ready ✓ (Click to Change)"
+                    : "Upload Bank Refund Receipt Image"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleRefundSlipUpload}
+                  className="hidden"
+                />
+              </label>
+              {refundProofSlip && (
+                <div className="mt-2 flex items-center gap-3 p-2 rounded-lg border bg-neutral-50">
+                  <img
+                    src={refundProofSlip}
+                    alt="Refund proof preview"
+                    className="h-12 w-16 object-cover rounded border"
+                  />
+                  <span className="text-xs text-neutral-600 flex-1">
+                    Refund receipt attached.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setRefundProofSlip("")}
+                    className="h-7 text-xs text-red-600 hover:text-red-700"
+                  >
+                    Remove
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRefundBookingTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isMarkingRefunded}
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                {isMarkingRefunded ? "Saving..." : "Confirm Refund Sent"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Refund Proof Slip Preview Lightbox */}
+      <Dialog
+        open={Boolean(refundProofPreview)}
+        onOpenChange={(v) => !v && setRefundProofPreview(null)}
+      >
+        <DialogContent className="max-w-xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              Guest Bank Refund Slip — {refundProofPreview?.bookingRef}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Refunded {formatPrice(Number(refundProofPreview?.refundAmount) || 0)}
+              {refundProofPreview?.refundReference
+                ? ` · Ref: ${refundProofPreview.refundReference}`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {refundProofPreview?.refundProofImage && (
+            <img
+              src={refundProofPreview.refundProofImage}
+              alt="Guest bank refund proof slip"
+              className="w-full max-h-[60vh] object-contain rounded-xl border"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Admin Manual WhatsApp Bank Slip Upload & Confirmation Modal */}
       <AdminGuestSlipUploadDialog
