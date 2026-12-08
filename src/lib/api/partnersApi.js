@@ -6,6 +6,18 @@ export const partnersApi = baseApi.injectEndpoints({
       query: () => "partners/me",
       providesTags: ["PartnerApplications"],
     }),
+    claimPartnerRole: builder.mutation({
+      query: () => ({
+        url: "partners/claim-partner-role",
+        method: "POST",
+      }),
+    }),
+    claimUserRole: builder.mutation({
+      query: () => ({
+        url: "account/claim-user-role",
+        method: "POST",
+      }),
+    }),
     submitPartnerApplication: builder.mutation({
       query: (body) => ({
         url: "partners/apply",
@@ -53,6 +65,8 @@ export const partnersApi = baseApi.injectEndpoints({
 
 export const {
   useGetMyPartnerStatusQuery,
+  useClaimPartnerRoleMutation,
+  useClaimUserRoleMutation,
   useSubmitPartnerApplicationMutation,
   useDeleteMyPartnerProfileMutation,
   useDeleteMyGuestAccountMutation,

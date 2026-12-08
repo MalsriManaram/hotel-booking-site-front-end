@@ -254,18 +254,21 @@ const BecomePartnerPage = () => {
                       size="lg"
                       className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold gap-2 rounded-xl"
                     >
-                      <Link to="/partner/sign-in">
-                        <KeyRound className="h-4 w-4" />
-                        Partner Portal Login
+                      <Link to="/partner/sign-up">
+                        Register as Hotel Partner
+                        <ArrowRight className="h-4 w-4" />
                       </Link>
                     </Button>
                     <Button
                       asChild
                       size="lg"
                       variant="outline"
-                      className="border-white/25 bg-white/5 hover:bg-white/15 text-white hover:text-white font-semibold rounded-xl"
+                      className="border-amber-400/50 bg-white/5 hover:bg-white/15 text-white hover:text-white font-semibold gap-2 rounded-xl"
                     >
-                      <Link to="/contact-us">Contact Partnerships Desk</Link>
+                      <Link to="/partner/sign-in">
+                        <KeyRound className="h-4 w-4 text-amber-400" />
+                        Partner Portal Login
+                      </Link>
                     </Button>
                   </>
                 )}
@@ -446,15 +449,26 @@ const BecomePartnerPage = () => {
                     Switch to Partner Login
                   </Button>
                 ) : (
-                  <Button
-                    asChild
-                    className="w-full h-11 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold gap-2 rounded-xl"
-                  >
-                    <Link to="/partner/sign-in">
-                      Sign In to Partner Portal
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
+                  <div className="space-y-2.5">
+                    <Button
+                      asChild
+                      className="w-full h-11 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold gap-2 rounded-xl"
+                    >
+                      <Link to="/partner/sign-in">
+                        Sign In to Partner Portal
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="w-full h-10 border-white/20 bg-white/5 hover:bg-white/15 text-white hover:text-white font-semibold rounded-xl"
+                    >
+                      <Link to="/partner/sign-up">
+                        Create New Partner Account
+                      </Link>
+                    </Button>
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -856,18 +870,21 @@ const BecomePartnerPage = () => {
                       size="lg"
                       className="bg-neutral-950 hover:bg-neutral-800 text-white font-semibold gap-2 rounded-xl"
                     >
-                      <Link to="/partner/sign-in">
-                        <KeyRound className="h-4 w-4 text-amber-400" />
-                        Sign In to Partner Portal
+                      <Link to="/partner/sign-up">
+                        Register Partner Account
+                        <ArrowRight className="h-4 w-4 text-amber-400" />
                       </Link>
                     </Button>
                     <Button
                       asChild
                       size="lg"
                       variant="outline"
-                      className="rounded-xl"
+                      className="gap-2 rounded-xl"
                     >
-                      <Link to="/contact-us">Contact Partnerships Team</Link>
+                      <Link to="/partner/sign-in">
+                        <KeyRound className="h-4 w-4" />
+                        Sign In to Partner Portal
+                      </Link>
                     </Button>
                   </div>
                 </CardContent>

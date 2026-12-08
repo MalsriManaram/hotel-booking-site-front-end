@@ -38,6 +38,10 @@ const NotFoundPage = lazy(() => import("./pages/not-found.page"));
 const SignInPage = lazy(() => import("./pages/auth/sign-in.page"));
 const SignUpPage = lazy(() => import("./pages/auth/sign-up.page"));
 const PartnerSignInPage = lazy(() => import("./pages/auth/partner-sign-in.page"));
+const PartnerSignUpPage = lazy(() => import("./pages/auth/partner-sign-up.page"));
+const PartnerOnboardingPage = lazy(() =>
+  import("./pages/auth/partner-onboarding.page")
+);
 const AdminSignInPage = lazy(() => import("./pages/auth/admin-sign-in.page"));
 
 const PageRouteFallback = () => (
@@ -110,9 +114,10 @@ const App = () => {
                     <Route path="/sign-in/*" element={<SignInPage />} />
                     <Route path="/sign-up/*" element={<SignUpPage />} />
                     <Route path="/partner/sign-in/*" element={<PartnerSignInPage />} />
+                    <Route path="/partner/sign-up/*" element={<PartnerSignUpPage />} />
                     <Route
-                      path="/partner/sign-up/*"
-                      element={<Navigate to="/become-partner" replace />}
+                      path="/partner/onboarding"
+                      element={<PartnerOnboardingPage />}
                     />
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>

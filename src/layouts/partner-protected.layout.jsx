@@ -20,6 +20,10 @@ const PartnerProtectedLayout = () => {
     return <Navigate to="/admin" replace />;
   }
 
+  if (!role && user?.unsafeMetadata?.intendedRole === "hotel_partner") {
+    return <Navigate to="/partner/onboarding" replace />;
+  }
+
   if (!isPartner) {
     return <Navigate to="/become-partner" replace />;
   }

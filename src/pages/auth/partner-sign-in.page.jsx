@@ -17,6 +17,9 @@ const PartnerSignInPage = () => {
     if (role === "admin") {
       return <Navigate to="/admin" replace />;
     }
+    if (!role && user.unsafeMetadata?.intendedRole === "hotel_partner") {
+      return <Navigate to="/partner/onboarding" replace />;
+    }
 
     return (
       <main className="flex flex-col items-center justify-center min-h-[calc(100vh-80px)] px-4 py-12 bg-gradient-to-b from-neutral-50 to-white">
@@ -75,24 +78,23 @@ const PartnerSignInPage = () => {
       <SignIn
         routing="path"
         path="/partner/sign-in"
+        signUpUrl="/partner/sign-up"
         forceRedirectUrl="/partner"
-        appearance={{
-          elements: {
-            footerAction: "hidden",
-          },
-        }}
       />
 
       <div className="mt-6 flex flex-col sm:flex-row items-center gap-3 text-xs text-neutral-400">
-        <Link
-          to="/become-partner"
-          className="font-semibold text-amber-300 hover:underline"
-        >
-          ← Back to Partner Program
-        </Link>
+        <span>
+          New hotel partner?{" "}
+          <Link
+            to="/partner/sign-up"
+            className="font-semibold text-amber-300 hover:underline"
+          >
+            Create Partner Account
+          </Link>
+        </span>
         <span className="hidden sm:inline text-neutral-600">|</span>
-        <Link to="/sign-in" className="hover:underline text-neutral-300">
-          Looking for Traveler Sign In?
+        <Link to="/become-partner" className="hover:underline text-neutral-300">
+          ← Back to Partner Program
         </Link>
       </div>
     </motion.main>
