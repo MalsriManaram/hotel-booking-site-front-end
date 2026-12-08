@@ -24,6 +24,7 @@ import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
+import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -55,10 +56,12 @@ export default function AdminHotelsManager() {
   const [hotelFilter, setHotelFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editingHotel, setEditingHotel] = useState(null);
+  const [statusPrompt, setStatusPrompt] = useState(null);
 
   const { formatPrice } = useCurrency();
   const [deleteHotel] = useDeleteHotelMutation();
-  const [updateApproval] = useUpdateHotelApprovalMutation();
+  const [updateApproval, { isLoading: isUpdatingApproval }] =
+    useUpdateHotelApprovalMutation();
   const {
     data: hotelsData = [],
     isLoading,
@@ -82,24 +85,26 @@ export default function AdminHotelsManager() {
     }
   };
 
-  const handleApproval = async (hotel, approvalStatus) => {
-    let rejectionReason = "";
-    if (approvalStatus === "rejected" || approvalStatus === "suspended") {
-      rejectionReason =
-        window.prompt(
-          `Optional reason for marking "${hotel.name}" as ${approvalStatus}:`
-        ) || "";
-    }
+  const executeApprovalUpdate = async (hotel, approvalStatus, rejectionReason = "") => {
     try {
       await updateApproval({
         id: hotel._id,
         approvalStatus,
-        rejectionReason,
+        rejectionReason: rejectionReason.trim(),
       }).unwrap();
       toast.success(`${hotel.name} marked as ${approvalStatus}`);
+      setStatusPrompt(null);
     } catch (err) {
       toast.error(err?.data?.message || "Failed to update hotel status");
     }
+  };
+
+  const handleApproval = async (hotel, approvalStatus) => {
+    if (approvalStatus === "rejected" || approvalStatus === "suspended") {
+      setStatusPrompt({ hotel, approvalStatus });
+      return;
+    }
+    await executeApprovalUpdate(hotel, approvalStatus, "");
   };
 
   const counts = hotelList.reduce(
@@ -384,6 +389,39 @@ export default function AdminHotelsManager() {
           )}
         </DialogContent>
       </Dialog>
+      <ActionPromptDialog
+        open={Boolean(statusPrompt)}
+        onOpenChange={(open) => !open && setStatusPrompt(null)}
+        title={
+          statusPrompt?.approvalStatus === "suspended"
+            ? `Suspend "${statusPrompt?.hotel?.name || ""}"?`
+            : `Reject "${statusPrompt?.hotel?.name || ""}"?`
+        }
+        description={
+          statusPrompt?.approvalStatus === "suspended"
+            ? "Suspending hides this property from public guest search immediately until re-approved."
+            : "The hotel partner will see your feedback and can revise and re-submit their listing."
+        }
+        tone={statusPrompt?.approvalStatus === "suspended" ? "warning" : "danger"}
+        inputType="textarea"
+        inputLabel="Reason / Feedback for Hotel Partner (Optional)"
+        inputPlaceholder="e.g. Please upload clearer room photos and verify check-in policies..."
+        initialValue=""
+        required={false}
+        confirmLabel={
+          statusPrompt?.approvalStatus === "suspended"
+            ? "Suspend Property"
+            : "Reject Listing"
+        }
+        isSubmitting={isUpdatingApproval}
+        onConfirm={(reason) =>
+          executeApprovalUpdate(
+            statusPrompt.hotel,
+            statusPrompt.approvalStatus,
+            reason
+          )
+        }
+      />
     </>
   );
 }

@@ -12,6 +12,7 @@ import {
   Star,
   Tag,
   UserCog,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -62,7 +63,12 @@ const SECTION_META = {
   finance: {
     title: "Net Payouts & Statements",
     subtitle:
-      "Track scheduled settlements, historical transfers, and printable financial statements after commission.",
+      "Track 24-hour scheduled settlements, historical transfers, and printable financial statements after commission.",
+  },
+  bank: {
+    title: "Payout Bank Details",
+    subtitle:
+      "Manage the receiving bank account where StayLux Admin transfers your net payouts every 24 hours.",
   },
   offers: {
     title: "Hotel Offers & Promo Codes",
@@ -74,9 +80,9 @@ const SECTION_META = {
     subtitle: "Read verified guest feedback across your properties.",
   },
   account: {
-    title: "Partner Profile & Payout Bank Details",
+    title: "Business Profile & Account",
     subtitle:
-      "Keep your business contacts and payout bank account up to date for timely settlements.",
+      "Manage your private hotel business contacts, password status, and offboarding settings.",
   },
 };
 
@@ -165,10 +171,18 @@ const PartnerDashboardPage = () => {
         {
           id: "finance",
           label: "Net Payouts",
-          icon: Landmark,
+          icon: Wallet,
           badge: overduePayout ? "Overdue" : undefined,
           badgeTone: "red",
           alertDot: overduePayout,
+        },
+        {
+          id: "bank",
+          label: "Payout Bank Details",
+          icon: Landmark,
+          badge: missingBankDetails ? "Required" : undefined,
+          badgeTone: "amber",
+          alertDot: missingBankDetails,
         },
         {
           id: "offers",
@@ -187,11 +201,8 @@ const PartnerDashboardPage = () => {
       items: [
         {
           id: "account",
-          label: "Profile & Bank Details",
+          label: "Business Profile",
           icon: UserCog,
-          badge: missingBankDetails ? "Required" : undefined,
-          badgeTone: "amber",
-          alertDot: missingBankDetails,
         },
       ],
     },
@@ -228,7 +239,7 @@ const PartnerDashboardPage = () => {
         sectionSubtitle={meta.subtitle}
         attentionCount={attentionCount}
         onAttentionClick={() =>
-          setActiveTab(missingBankDetails ? "account" : "overview")
+          setActiveTab(missingBankDetails ? "bank" : "overview")
         }
         signOutRedirect="/partner/sign-in"
         headerActions={
@@ -257,8 +268,8 @@ const PartnerDashboardPage = () => {
         }
       >
         {/* Persistent Action Required Banners for Payout Bank Details & One-Time Password */}
-        {missingBankDetails && activeTab !== "account" && (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {missingBankDetails && activeTab !== "bank" && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 text-sm text-amber-950">
               <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
@@ -266,16 +277,15 @@ const PartnerDashboardPage = () => {
                   Update Your Payout Bank Details As Soon As Possible
                 </p>
                 <p className="text-xs text-amber-900 mt-0.5">
-                  To receive scheduled net payouts for confirmed reservations,
-                  please add your hotel&apos;s bank account in your Partner
-                  Profile.
+                  To receive 24-hour net payouts for confirmed reservations,
+                  please add your hotel&apos;s receiving bank account.
                 </p>
               </div>
             </div>
             <Button
               size="sm"
-              onClick={() => setActiveTab("account")}
-              className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl shrink-0"
+              onClick={() => setActiveTab("bank")}
+              className="bg-amber-600 hover:bg-amber-700 text-white rounded-lg shrink-0"
             >
               Update Bank Details
             </Button>
@@ -325,9 +335,17 @@ const PartnerDashboardPage = () => {
         )}
         {activeTab === "bookings" && <PartnerBookingsManager />}
         {activeTab === "finance" && <PartnerFinanceManager />}
+        {activeTab === "bank" && (
+          <PartnerAccountSettings
+            section="bank"
+            onOpenPayouts={() => setActiveTab("finance")}
+          />
+        )}
         {activeTab === "offers" && <PartnerOffersManager hotels={myHotels} />}
         {activeTab === "reviews" && <PartnerReviewsManager />}
-        {activeTab === "account" && <PartnerAccountSettings />}
+        {activeTab === "account" && (
+          <PartnerAccountSettings section="profile" />
+        )}
       </PortalShell>
 
       <Dialog open={creatingHotel} onOpenChange={setCreatingHotel}>

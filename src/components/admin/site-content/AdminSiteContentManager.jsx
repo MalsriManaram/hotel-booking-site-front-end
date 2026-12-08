@@ -13,6 +13,7 @@ import {
 import { BASE_CURRENCIES } from "@/lib/features/currencySlice";
 import { compressImageFile } from "@/lib/imageUtils";
 import { FormCardSkeleton } from "@/components/common/skeletons";
+import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ export default function AdminSiteContentManager() {
     useResetSiteContentMutation();
 
   const [section, setSection] = useState("about");
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [about, setAbout] = useState(() => mergeAboutContent());
   const [contact, setContact] = useState(() => mergeContactContent());
   const [exchangeRates, setExchangeRates] = useState(() =>
@@ -110,17 +112,11 @@ export default function AdminSiteContentManager() {
     }
   };
 
-  const handleReset = async () => {
-    if (
-      !window.confirm(
-        "Reset both About Us and Contact Us pages back to default StayLux content?"
-      )
-    ) {
-      return;
-    }
+  const handleConfirmReset = async () => {
     try {
       await resetSiteContent().unwrap();
       toast.success("Reset About Us & Contact Us to default content");
+      setResetConfirmOpen(false);
     } catch (err) {
       toast.error(err?.data?.message || "Failed to reset page content");
     }
@@ -168,7 +164,7 @@ export default function AdminSiteContentManager() {
           size="sm"
           variant="outline"
           disabled={isResetting}
-          onClick={handleReset}
+          onClick={() => setResetConfirmOpen(true)}
           className="gap-1.5 text-xs"
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -334,6 +330,18 @@ export default function AdminSiteContentManager() {
           </div>
         </form>
       )}
+
+      <ActionPromptDialog
+        open={resetConfirmOpen}
+        onOpenChange={setResetConfirmOpen}
+        title="Reset Site Content to Defaults?"
+        description="This resets both the About Us and Contact Us pages back to default StayLux copy. Your custom edits will be overwritten."
+        tone="danger"
+        inputType="none"
+        confirmLabel="Reset to Defaults"
+        isSubmitting={isResetting}
+        onConfirm={handleConfirmReset}
+      />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
+import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -95,8 +96,10 @@ export default function AdminBookingsManager({
   const [bookingFilter, setBookingFilter] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [slipModalBooking, setSlipModalBooking] = useState(null);
+  const [refundBookingTarget, setRefundBookingTarget] = useState(null);
   const [updateBookingStatus] = useUpdateBookingStatusAdminMutation();
-  const [markRefunded] = useMarkBookingRefundedAdminMutation();
+  const [markRefunded, { isLoading: isMarkingRefunded }] =
+    useMarkBookingRefundedAdminMutation();
   const [deleteBooking, { isLoading: isDeleting }] =
     useDeleteBookingAdminMutation();
 
@@ -109,22 +112,19 @@ export default function AdminBookingsManager({
     }
   };
 
-  const handleMarkRefunded = async (booking) => {
-    const ref = window.prompt(
-      `Enter bank refund transfer reference for ${
-        booking.bookingRef || booking._id
-      } (${formatPrice(
-        booking.refundAmount || booking.finalAmount || booking.payment
-      )}):`,
-      `REF-${booking.bookingRef || booking._id.slice(-6)}`
-    );
-    if (ref === null) return;
+  const handleMarkRefunded = (booking) => {
+    setRefundBookingTarget(booking);
+  };
+
+  const handleConfirmRefund = async (ref) => {
+    if (!refundBookingTarget) return;
     try {
       const res = await markRefunded({
-        id: booking._id,
-        refundReference: ref,
+        id: refundBookingTarget._id,
+        refundReference: ref.trim(),
       }).unwrap();
       toast.success(res.message || "Refund marked complete");
+      setRefundBookingTarget(null);
     } catch (err) {
       toast.error(err?.data?.message || "Failed to mark refund sent");
     }
@@ -550,6 +550,42 @@ export default function AdminBookingsManager({
           )}
         </DialogContent>
       </Dialog>
+      {/* Refund Transfer Reference Modal */}
+      <ActionPromptDialog
+        open={Boolean(refundBookingTarget)}
+        onOpenChange={(open) => !open && setRefundBookingTarget(null)}
+        title={`Mark Refund Sent — ${
+          refundBookingTarget?.bookingRef ||
+          refundBookingTarget?._id?.slice(-6) ||
+          ""
+        }`}
+        description={
+          refundBookingTarget
+            ? `Record the bank refund reference for ${formatPrice(
+                refundBookingTarget.refundAmount ||
+                  refundBookingTarget.finalAmount ||
+                  refundBookingTarget.payment ||
+                  0
+              )} refunded to ${refundBookingTarget.firstName || "guest"}.`
+            : ""
+        }
+        tone="success"
+        inputType="text"
+        inputLabel="Bank Refund Reference"
+        inputPlaceholder="REF-SLX-2612-1234"
+        initialValue={
+          refundBookingTarget
+            ? `REF-${
+                refundBookingTarget.bookingRef ||
+                refundBookingTarget._id.slice(-6)
+              }`
+            : ""
+        }
+        required
+        confirmLabel="Confirm Refund Sent"
+        isSubmitting={isMarkingRefunded}
+        onConfirm={handleConfirmRefund}
+      />
     </>
   );
 }

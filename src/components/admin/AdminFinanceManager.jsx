@@ -1,17 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   AlertCircle,
   AlertTriangle,
-  Building2,
   CheckCircle2,
-  Percent,
-  Save,
+  Landmark,
 } from "lucide-react";
 import {
   useGetAdminFinanceSummaryQuery,
-  useUpdatePlatformCommissionSettingsMutation,
-  useUpdateAdminBankAndPayoutSettingsMutation,
   useUpdateHotelCommissionRateMutation,
   useSettleSingleBookingCommissionMutation,
   useSettleHotelDueCommissionsMutation,
@@ -22,17 +18,9 @@ import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
+import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 const PAYOUT_TONE = {
   Pending_Payment: "neutral",
@@ -43,148 +31,121 @@ const PAYOUT_TONE = {
   Voided: "neutral",
 };
 
-export default function AdminFinanceManager() {
+export default function AdminFinanceManager({ onOpenBankSettings }) {
   const { formatPrice } = useCurrency();
   const { data, isLoading, isError, refetch } = useGetAdminFinanceSummaryQuery();
 
   const [hotelSearch, setHotelSearch] = useState("");
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [ledgerFilter, setLedgerFilter] = useState("ALL");
+  const [promptConfig, setPromptConfig] = useState(null);
+  const [isPromptSubmitting, setIsPromptSubmitting] = useState(false);
 
-  const [updateDefaultRate, { isLoading: isSavingRate }] =
-    useUpdatePlatformCommissionSettingsMutation();
-  const [updateBankSettings, { isLoading: isSavingBank }] =
-    useUpdateAdminBankAndPayoutSettingsMutation();
   const [updateHotelRate] = useUpdateHotelCommissionRateMutation();
   const [settleSingle] = useSettleSingleBookingCommissionMutation();
   const [settleHotelDue] = useSettleHotelDueCommissionsMutation();
 
-  const [defaultRateInput, setDefaultRateInput] = useState("10");
-  const [bankForm, setBankForm] = useState({
-    bankName: "",
-    branchName: "",
-    accountName: "StayLux Hospitality",
-    accountNumber: "",
-    swiftCode: "",
-    instructions: "",
-    paymentHoldHours: "12",
-    freeCancellationDays: "7",
-    payoutReleaseRule: "after_cancel_cutoff",
-    payoutGraceDays: "3",
-  });
-
-  useEffect(() => {
-    if (!data) return;
-    if (data.defaultCommissionRate !== undefined) {
-      setDefaultRateInput(String(data.defaultCommissionRate));
-    }
-    setBankForm({
-      bankName: data.bankDetails?.bankName || "",
-      branchName: data.bankDetails?.branchName || "",
-      accountName: data.bankDetails?.accountName || "StayLux Hospitality",
-      accountNumber: data.bankDetails?.accountNumber || "",
-      swiftCode: data.bankDetails?.swiftCode || "",
-      instructions: data.bankDetails?.instructions || "",
-      paymentHoldHours: String(data.paymentHoldHours ?? 12),
-      freeCancellationDays: String(data.freeCancellationDays ?? 7),
-      payoutReleaseRule: data.payoutReleaseRule || "after_cancel_cutoff",
-      payoutGraceDays: String(data.payoutGraceDays ?? 3),
+  const handleEditHotelRate = (hotel) => {
+    setPromptConfig({
+      title: `Custom Website Commission — ${hotel.hotelName}`,
+      description: `Set a custom StayLux platform commission percentage for this property, or leave blank to use the platform default (${data?.defaultCommissionRate ?? 10}%).`,
+      tone: "default",
+      inputType: "number",
+      inputLabel: "Commission Percentage (%)",
+      inputPlaceholder: `Default ${data?.defaultCommissionRate ?? 10}%`,
+      inputHelper: "Enter a value between 0 and 50 (e.g. 12.5), or leave blank for default.",
+      initialValue:
+        hotel.customCommissionRate != null ? String(hotel.customCommissionRate) : "",
+      min: 0,
+      max: 50,
+      step: "0.5",
+      required: false,
+      confirmLabel: "Save Commission %",
+      onConfirm: async (val) => {
+        setIsPromptSubmitting(true);
+        try {
+          const res = await updateHotelRate({
+            hotelId: hotel.hotelId,
+            commissionRate: val.trim() === "" ? null : Number(val),
+          }).unwrap();
+          toast.success(res.message || "Hotel commission rate updated");
+          setPromptConfig(null);
+        } catch (err) {
+          toast.error(err?.data?.message || "Failed to update hotel rate");
+        } finally {
+          setIsPromptSubmitting(false);
+        }
+      },
     });
-  }, [data]);
-
-  const handleSaveDefaultRate = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await updateDefaultRate({
-        defaultCommissionRate: Number(defaultRateInput),
-      }).unwrap();
-      toast.success(res.message || "Platform commission rate updated");
-    } catch (err) {
-      toast.error(err?.data?.message || "Failed to update commission rate");
-    }
   };
 
-  const handleSaveBankSettings = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await updateBankSettings({
-        bankDetails: {
-          bankName: bankForm.bankName,
-          branchName: bankForm.branchName,
-          accountName: bankForm.accountName,
-          accountNumber: bankForm.accountNumber,
-          swiftCode: bankForm.swiftCode,
-          instructions: bankForm.instructions,
-        },
-        paymentHoldHours: Number(bankForm.paymentHoldHours),
-        freeCancellationDays: Number(bankForm.freeCancellationDays),
-        payoutReleaseRule: bankForm.payoutReleaseRule,
-        payoutGraceDays: Number(bankForm.payoutGraceDays),
-      }).unwrap();
-      toast.success(res.message || "Bank & payout policy settings saved");
-    } catch (err) {
-      toast.error(err?.data?.message || "Failed to save bank settings");
-    }
-  };
-
-  const handleEditHotelRate = async (hotel) => {
-    const val = window.prompt(
-      `Enter custom website commission % for "${hotel.hotelName}" (leave blank to use default ${data?.defaultCommissionRate}%):`,
-      hotel.customCommissionRate != null ? String(hotel.customCommissionRate) : ""
-    );
-    if (val === null) return;
-    try {
-      const res = await updateHotelRate({
-        hotelId: hotel.hotelId,
-        commissionRate: val.trim() === "" ? null : Number(val),
-      }).unwrap();
-      toast.success(res.message || "Hotel commission rate updated");
-    } catch (err) {
-      toast.error(err?.data?.message || "Failed to update hotel rate");
-    }
-  };
-
-  const handleSettleHotelPayouts = async (hotel) => {
+  const handleSettleHotelPayouts = (hotel) => {
     const owed = (hotel.payoutPayable || 0) + (hotel.payoutOverdue || 0);
-    const ref = window.prompt(
-      `Enter bank transfer reference for paying ${formatPrice(owed)} net payout to "${hotel.hotelName}":`,
-      `PAYOUT-${new Date().toISOString().slice(0, 10)}`
-    );
-    if (ref === null) return;
-    try {
-      const res = await settleHotelDue({
-        hotelId: hotel.hotelId,
-        payoutReference: ref,
-      }).unwrap();
-      toast.success(res.message || "Hotel payouts marked transferred!");
-    } catch (err) {
-      toast.error(err?.data?.message || "Failed to settle hotel payouts");
-    }
+    setPromptConfig({
+      title: `Send Hotel Payout — ${hotel.hotelName}`,
+      description: `Record your bank transfer of ${formatPrice(
+        owed
+      )} net payout to ${hotel.hotelName}. All payable/overdue bookings for this property will be marked as Paid to Hotel.`,
+      tone: "success",
+      inputType: "text",
+      inputLabel: "Bank Transfer Reference",
+      inputPlaceholder: "PAYOUT-2026-12-08",
+      initialValue: `PAYOUT-${new Date().toISOString().slice(0, 10)}`,
+      required: true,
+      confirmLabel: "Confirm Payout Sent",
+      onConfirm: async (ref) => {
+        setIsPromptSubmitting(true);
+        try {
+          const res = await settleHotelDue({
+            hotelId: hotel.hotelId,
+            payoutReference: ref.trim(),
+          }).unwrap();
+          toast.success(res.message || "Hotel payouts marked transferred!");
+          setPromptConfig(null);
+        } catch (err) {
+          toast.error(err?.data?.message || "Failed to settle hotel payouts");
+        } finally {
+          setIsPromptSubmitting(false);
+        }
+      },
+    });
   };
 
-  const handleSettleSingleBooking = async (row) => {
-    const ref = window.prompt(
-      `Enter bank transfer reference for paying ${formatPrice(
+  const handleSettleSingleBooking = (row) => {
+    setPromptConfig({
+      title: `Mark Booking Payout Sent — ${row.bookingRef}`,
+      description: `Confirm transfer of ${formatPrice(
         row.hotelNetAmount
-      )} net payout to ${row.hotelName} (${row.bookingRef}):`,
-      `PAYOUT-${row.bookingRef}`
-    );
-    if (ref === null) return;
-    try {
-      await settleSingle({
-        id: row._id,
-        payoutStatus: "Paid_To_Hotel",
-        payoutReference: ref,
-      }).unwrap();
-      toast.success(`Marked ${row.bookingRef} hotel payout as transferred`);
-    } catch (err) {
-      toast.error(err?.data?.message || "Failed to mark payout sent");
-    }
+      )} net payout to ${row.hotelName} for booking ${row.bookingRef}.`,
+      tone: "success",
+      inputType: "text",
+      inputLabel: "Bank Transfer Reference",
+      inputPlaceholder: `PAYOUT-${row.bookingRef}`,
+      initialValue: `PAYOUT-${row.bookingRef}`,
+      required: true,
+      confirmLabel: "Mark Paid to Hotel",
+      onConfirm: async (ref) => {
+        setIsPromptSubmitting(true);
+        try {
+          await settleSingle({
+            id: row._id,
+            payoutStatus: "Paid_To_Hotel",
+            payoutReference: ref.trim(),
+          }).unwrap();
+          toast.success(`Marked ${row.bookingRef} hotel payout as transferred`);
+          setPromptConfig(null);
+        } catch (err) {
+          toast.error(err?.data?.message || "Failed to mark payout sent");
+        } finally {
+          setIsPromptSubmitting(false);
+        }
+      },
+    });
   };
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <KpiRowSkeleton count={4} />
         <TableSkeleton rows={5} columns={6} />
       </div>
@@ -206,7 +167,9 @@ export default function AdminFinanceManager() {
   });
 
   const filteredLedger = ledger.filter((row) => {
-    if (ledgerFilter !== "ALL" && row.payoutStatus !== ledgerFilter) return false;
+    if (ledgerFilter !== "ALL" && row.payoutStatus !== ledgerFilter) {
+      return false;
+    }
     const q = ledgerSearch.trim().toLowerCase();
     if (!q) return true;
     return [row.bookingRef, row.hotelName, row.guestName, row.payoutReference]
@@ -242,70 +205,122 @@ export default function AdminFinanceManager() {
       count: ledger.filter((r) => r.payoutStatus === "Paid_To_Hotel").length,
       tone: "success",
     },
+    {
+      id: "Voided",
+      label: "Voided",
+      count: ledger.filter((r) => r.payoutStatus === "Voided").length,
+    },
   ];
 
+  const due24hHotels = hotels.filter(
+    (h) => (h.payoutPayable || 0) + (h.payoutOverdue || 0) > 0
+  );
+  const totalDue24h =
+    (totals.payoutPayable || 0) + (totals.payoutOverdue || 0);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {isError && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-red-900">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-red-900">
           <span className="flex items-center gap-2 font-medium">
             <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
-            Could not load finance summary from the server.
+            Could not load hotel payout data from the server.
           </span>
           <Button size="sm" variant="outline" onClick={() => refetch()}>
             Retry
           </Button>
         </div>
       )}
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="rounded-2xl">
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground">
+
+      {/* 24-Hour Hotel Partner Payout Dispatch Banner */}
+      <div
+        className={`rounded-xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          totalDue24h > 0
+            ? "border-amber-300 bg-amber-50/70 text-amber-950"
+            : "border-emerald-200 bg-emerald-50/50 text-emerald-950"
+        }`}
+      >
+        <div className="space-y-0.5 text-xs">
+          <p className="font-bold">
+            Every {data?.payoutCycleHours ?? 24}h Partner Payout Dispatch Cycle
+          </p>
+          <p className="opacity-90">
+            {totalDue24h > 0
+              ? `${due24hHotels.length} hotel partner(s) have ${formatPrice(
+                  totalDue24h
+                )} in verified net payouts ready to send within the ${
+                  data?.payoutCycleHours ?? 24
+                }-hour SLA.`
+              : "All verified non-zero hotel partner payouts are settled for this 24-hour cycle."}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {totalDue24h > 0 && (
+            <FilamentBadge tone={totals.payoutOverdue > 0 ? "danger" : "warning"}>
+              {formatPrice(totalDue24h)} Due Now
+            </FilamentBadge>
+          )}
+          {onOpenBankSettings && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onOpenBankSettings}
+              className="h-8 text-xs bg-white rounded-lg gap-1.5"
+            >
+              <Landmark className="h-3.5 w-3.5" />
+              Bank Details
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Compact KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <Card className="rounded-xl border-neutral-200/90 shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500">
               Bank Transfers Collected
             </p>
-            <p className="text-2xl font-bold mt-1">
+            <p className="text-2xl font-bold mt-1 tabular-nums">
               {formatPrice(totals.grossCollected || 0)}
             </p>
-            <p className="text-[11px] text-emerald-700 font-semibold">
+            <p className="text-[11px] text-emerald-700 font-semibold mt-0.5 tabular-nums">
               Website Cut Retained:{" "}
               {formatPrice(totals.platformCommissionRetained || 0)}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl">
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground">
-              Hotel Payouts Due Now
+        <Card className="rounded-xl border-neutral-200/90 shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500">
+              Hotel Payouts Due ({data?.payoutCycleHours ?? 24}h)
             </p>
-            <p className="text-2xl font-bold mt-1 text-amber-700">
-              {formatPrice(
-                (totals.payoutPayable || 0) + (totals.payoutOverdue || 0)
-              )}
+            <p className="text-2xl font-bold mt-1 text-amber-700 tabular-nums">
+              {formatPrice(totalDue24h)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              In Escrow (7d window): {formatPrice(totals.payoutEscrowHeld || 0)}
+            <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
+              In Escrow: {formatPrice(totals.payoutEscrowHeld || 0)}
             </p>
           </CardContent>
         </Card>
 
         <Card
-          className={`rounded-2xl ${
+          className={`rounded-xl shadow-xs ${
             (totals.payoutOverdue || 0) > 0
               ? "border-red-300 bg-red-50/40"
-              : ""
+              : "border-neutral-200/90"
           }`}
         >
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground flex items-center gap-1">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500 flex items-center gap-1">
               {(totals.payoutOverdue || 0) > 0 && (
                 <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
               )}
               Overdue Hotel Payouts
             </p>
             <p
-              className={`text-2xl font-bold mt-1 ${
+              className={`text-2xl font-bold mt-1 tabular-nums ${
                 (totals.payoutOverdue || 0) > 0
                   ? "text-red-700"
                   : "text-neutral-900"
@@ -313,247 +328,32 @@ export default function AdminFinanceManager() {
             >
               {formatPrice(totals.payoutOverdue || 0)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
               Transferred to Hotels:{" "}
               {formatPrice(totals.payoutPaidToHotels || 0)}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl">
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground">
+        <Card className="rounded-xl border-neutral-200/90 shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500">
               Pending Guest Refunds
             </p>
-            <p className="text-2xl font-bold mt-1 text-blue-700">
+            <p className="text-2xl font-bold mt-1 text-sky-700 tabular-nums">
               {formatPrice(totals.pendingRefundsTotal || 0)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Default Website Cut: <strong>{data?.defaultCommissionRate ?? 10}%</strong>
+            <p className="text-[11px] text-neutral-500 mt-0.5">
+              Default Cut: <strong>{data?.defaultCommissionRate ?? 10}%</strong>
             </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* StayLux Official Bank Account & Payout Schedule Settings */}
-      <Card className="rounded-2xl bg-white">
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-4">
-            <div className="flex items-center gap-2">
-              <Building2 className="h-5 w-5 text-amber-600 shrink-0" />
-              <div>
-                <h3 className="font-bold text-base">
-                  StayLux Official Bank Transfer Account &amp; Policy Settings
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Shown to guests immediately after placing a booking. Controls
-                  the unpaid hold expiry, refund window, website cut %, and
-                  hotel payout SLA due dates.
-                </p>
-              </div>
-            </div>
-            <form
-              onSubmit={handleSaveDefaultRate}
-              className="flex items-center gap-2 shrink-0 bg-neutral-50 border rounded-xl px-3 py-2"
-            >
-              <Percent className="h-4 w-4 text-amber-600 shrink-0" />
-              <span className="text-xs font-semibold whitespace-nowrap">
-                Default Cut %:
-              </span>
-              <Input
-                type="number"
-                step="0.5"
-                min={0}
-                max={50}
-                value={defaultRateInput}
-                onChange={(e) => setDefaultRateInput(e.target.value)}
-                className="h-8 w-20 text-xs bg-white"
-              />
-              <Button
-                type="submit"
-                size="sm"
-                disabled={isSavingRate}
-                className="h-8 text-xs px-3"
-              >
-                Save %
-              </Button>
-            </form>
-          </div>
-
-          <form onSubmit={handleSaveBankSettings} className="space-y-4">
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Bank Name
-                </label>
-                <Input
-                  value={bankForm.bankName}
-                  onChange={(e) =>
-                    setBankForm((p) => ({ ...p, bankName: e.target.value }))
-                  }
-                  placeholder="e.g. Commercial Bank of Ceylon"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Branch Name
-                </label>
-                <Input
-                  value={bankForm.branchName}
-                  onChange={(e) =>
-                    setBankForm((p) => ({ ...p, branchName: e.target.value }))
-                  }
-                  placeholder="e.g. Colombo 03"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Account Holder Name
-                </label>
-                <Input
-                  value={bankForm.accountName}
-                  onChange={(e) =>
-                    setBankForm((p) => ({ ...p, accountName: e.target.value }))
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Account Number
-                </label>
-                <Input
-                  value={bankForm.accountNumber}
-                  onChange={(e) =>
-                    setBankForm((p) => ({
-                      ...p,
-                      accountNumber: e.target.value,
-                    }))
-                  }
-                  placeholder="e.g. 1000-4567-8901"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  SWIFT / BIC Code (Optional)
-                </label>
-                <Input
-                  value={bankForm.swiftCode}
-                  onChange={(e) =>
-                    setBankForm((p) => ({ ...p, swiftCode: e.target.value }))
-                  }
-                  placeholder="e.g. CCEYLKLX"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Unpaid Hold Expiry (Hours)
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={168}
-                  value={bankForm.paymentHoldHours}
-                  onChange={(e) =>
-                    setBankForm((p) => ({
-                      ...p,
-                      paymentHoldHours: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Free Refund Window (Days Before Arrival)
-                </label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={60}
-                  value={bankForm.freeCancellationDays}
-                  onChange={(e) =>
-                    setBankForm((p) => ({
-                      ...p,
-                      freeCancellationDays: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Hotel Payout Release Milestone
-                </label>
-                <Select
-                  value={bankForm.payoutReleaseRule}
-                  onValueChange={(v) =>
-                    setBankForm((p) => ({ ...p, payoutReleaseRule: v }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="after_cancel_cutoff">
-                      After Guest Cancel Cutoff (6d pre-arrival)
-                    </SelectItem>
-                    <SelectItem value="after_checkin">
-                      1 Day After Guest Check-In
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Admin Payout Grace Period (Days)
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={bankForm.payoutGraceDays}
-                  onChange={(e) =>
-                    setBankForm((p) => ({
-                      ...p,
-                      payoutGraceDays: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold block mb-1">
-                Guest Bank Transfer Instructions
-              </label>
-              <Textarea
-                rows={2}
-                value={bankForm.instructions}
-                onChange={(e) =>
-                  setBankForm((p) => ({ ...p, instructions: e.target.value }))
-                }
-              />
-            </div>
-
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                disabled={isSavingBank}
-                className="bg-neutral-950 hover:bg-neutral-800 text-white gap-1.5"
-              >
-                <Save className="h-4 w-4" />
-                {isSavingBank ? "Saving..." : "Save Bank & Payout Settings"}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
       {/* Per-Hotel Net Payouts Filament Table */}
       <FilamentTable
         title={`Hotel Partner Net Payout Balances (${hotels.length})`}
-        description="Review per-property commission rates, saved payout bank accounts, and settle due net balances."
+        description="Review per-property commission rates, partner receiving bank accounts, and settle due net balances."
         searchValue={hotelSearch}
         onSearchChange={setHotelSearch}
         searchPlaceholder="Search property, city, or bank..."
@@ -634,7 +434,7 @@ export default function AdminFinanceManager() {
       {/* Per-Booking Payout Ledger Filament Table */}
       <FilamentTable
         title={`Itemized Hotel Payout Ledger (${ledger.length})`}
-        description="Per-booking commission breakdown, escrow release schedule, and partner transfer references."
+        description="Per-booking commission breakdown, 24h settlement schedule, and partner transfer references."
         tabs={ledgerTabs}
         activeTab={ledgerFilter}
         onTabChange={setLedgerFilter}
@@ -699,19 +499,28 @@ export default function AdminFinanceManager() {
             <td className="px-4 py-3.5 text-right whitespace-nowrap">
               {["Escrow_Held", "Payable", "Overdue"].includes(
                 row.payoutStatus
-              ) && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleSettleSingleBooking(row)}
-                  className="h-7 px-2.5 text-[11px] rounded-md"
-                >
-                  Mark Sent
-                </Button>
-              )}
+              ) &&
+                Number(row.hotelNetAmount) > 0 &&
+                Number(row.finalAmount) > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleSettleSingleBooking(row)}
+                    className="h-7 px-2.5 text-[11px] rounded-md"
+                  >
+                    Mark Sent
+                  </Button>
+                )}
             </td>
           </>
         )}
+      />
+
+      <ActionPromptDialog
+        open={Boolean(promptConfig)}
+        onOpenChange={(open) => !open && setPromptConfig(null)}
+        isSubmitting={isPromptSubmitting}
+        {...(promptConfig || {})}
       />
     </div>
   );

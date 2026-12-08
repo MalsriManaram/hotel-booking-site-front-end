@@ -19,6 +19,7 @@ import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
+import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,12 +53,16 @@ export default function AdminPartnersManager() {
     useGetAdminPartnerApplicationsQuery();
   const [createManualPartner, { isLoading: isCreating }] =
     useCreatePartnerManuallyAdminMutation();
-  const [reviewApp] = useReviewPartnerApplicationMutation();
-  const [revokeAccess] = useRevokePartnerAccessMutation();
+  const [reviewApp, { isLoading: isReviewing }] =
+    useReviewPartnerApplicationMutation();
+  const [revokeAccess, { isLoading: isRevoking }] =
+    useRevokePartnerAccessMutation();
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [partnerActionModal, setPartnerActionModal] = useState(null);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [manualStep, setManualStep] = useState(0);
   const [manualForm, setManualForm] = useState(EMPTY_MANUAL_FORM);
   const [createdResult, setCreatedResult] = useState(null);
   const [copiedOtp, setCopiedOtp] = useState(false);
@@ -92,6 +97,7 @@ export default function AdminPartnersManager() {
 
   const handleOpenCreate = () => {
     setManualForm(EMPTY_MANUAL_FORM);
+    setManualStep(0);
     setCreatedResult(null);
     setCopiedOtp(false);
     setCreateOpen(true);
@@ -121,17 +127,12 @@ export default function AdminPartnersManager() {
     }
   };
 
-  const handleReview = async (app, status) => {
-    let rejectionReason = "";
-    if (status === "rejected") {
-      rejectionReason =
-        window.prompt(`Reason for rejecting ${app.businessName}:`) || "";
-    }
+  const executeReview = async (app, status, rejectionReason = "") => {
     try {
       const res = await reviewApp({
         id: app._id,
         status,
-        rejectionReason,
+        rejectionReason: rejectionReason.trim(),
       }).unwrap();
       toast.success(
         res?.message ||
@@ -139,19 +140,29 @@ export default function AdminPartnersManager() {
             ? `${app.businessName} approved! Welcome email sent.`
             : `Application for ${app.businessName} rejected.`)
       );
+      setPartnerActionModal(null);
     } catch (err) {
       toast.error(err?.data?.message || "Failed to review application");
     }
   };
 
-  const handleRevoke = async (app) => {
-    const reason =
-      window.prompt(
-        `Reason for revoking partner access for ${app.businessName}:`
-      ) || "";
+  const handleReview = async (app, status) => {
+    if (status === "rejected") {
+      setPartnerActionModal({ type: "reject", app });
+      return;
+    }
+    await executeReview(app, status, "");
+  };
+
+  const handleRevoke = (app) => {
+    setPartnerActionModal({ type: "revoke", app });
+  };
+
+  const executeRevoke = async (app, reason = "") => {
     try {
-      await revokeAccess({ id: app._id, reason }).unwrap();
+      await revokeAccess({ id: app._id, reason: reason.trim() }).unwrap();
       toast.success(`Partner access revoked for ${app.businessName}`);
+      setPartnerActionModal(null);
     } catch (err) {
       toast.error(err?.data?.message || "Failed to revoke access");
     }
@@ -386,176 +397,287 @@ export default function AdminPartnersManager() {
             </div>
           ) : (
             <form onSubmit={handleCreateManual} className="space-y-3.5">
-              <p className="text-xs text-muted-foreground">
-                Creates an approved Clerk <code>hotel_partner</code> account
-                with a dedicated Partner Profile, generates a One-Time Password,
-                and emails the partner with instructions to log in and add their
-                payout bank details.
-              </p>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Hotel / Business Name *
-                  </label>
-                  <Input
-                    required
-                    value={manualForm.businessName}
-                    onChange={(e) =>
-                      setManualForm((p) => ({
-                        ...p,
-                        businessName: e.target.value,
-                      }))
-                    }
-                    placeholder="e.g. Ocean Breeze Resort"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Contact Person Name *
-                  </label>
-                  <Input
-                    required
-                    value={manualForm.contactName}
-                    onChange={(e) =>
-                      setManualForm((p) => ({
-                        ...p,
-                        contactName: e.target.value,
-                      }))
-                    }
-                    placeholder="e.g. Nimal Perera"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Partner Email (Receives OTP) *
-                  </label>
-                  <Input
-                    required
-                    type="email"
-                    value={manualForm.contactEmail}
-                    onChange={(e) =>
-                      setManualForm((p) => ({
-                        ...p,
-                        contactEmail: e.target.value,
-                      }))
-                    }
-                    placeholder="manager@hotel.com"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Username (Optional — auto-generated)
-                  </label>
-                  <Input
-                    value={manualForm.username}
-                    onChange={(e) =>
-                      setManualForm((p) => ({ ...p, username: e.target.value }))
-                    }
-                    placeholder="partner_ocean_breeze"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Phone
-                  </label>
-                  <Input
-                    value={manualForm.contactPhone}
-                    onChange={(e) =>
-                      setManualForm((p) => ({
-                        ...p,
-                        contactPhone: e.target.value,
-                      }))
-                    }
-                    placeholder="+94112345678"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Internal Admin WhatsApp
-                  </label>
-                  <Input
-                    value={manualForm.whatsappNumber}
-                    onChange={(e) =>
-                      setManualForm((p) => ({
-                        ...p,
-                        whatsappNumber: e.target.value,
-                      }))
-                    }
-                    placeholder="+94771234567"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    City
-                  </label>
-                  <Input
-                    value={manualForm.city}
-                    onChange={(e) =>
-                      setManualForm((p) => ({ ...p, city: e.target.value }))
-                    }
-                    placeholder="Galle"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold block mb-1">
-                    Country
-                  </label>
-                  <Input
-                    value={manualForm.country}
-                    onChange={(e) =>
-                      setManualForm((p) => ({ ...p, country: e.target.value }))
-                    }
-                    placeholder="Sri Lanka"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold block mb-1">
-                  Internal Notes (Optional)
-                </label>
-                <Textarea
-                  rows={2}
-                  value={manualForm.notes}
-                  onChange={(e) =>
-                    setManualForm((p) => ({ ...p, notes: e.target.value }))
-                  }
-                  placeholder="Contract terms or property onboarding notes..."
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-neutral-100 border border-neutral-200/80 text-xs font-semibold">
+                <button
                   type="button"
-                  variant="outline"
-                  onClick={() => setCreateOpen(false)}
+                  onClick={() => setManualStep(0)}
+                  className={`py-1.5 px-3 rounded-lg transition-colors ${
+                    manualStep === 0
+                      ? "bg-neutral-950 text-white"
+                      : "text-neutral-600 hover:text-neutral-950"
+                  }`}
                 >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isCreating}
-                  className="bg-neutral-950 hover:bg-neutral-800 text-white"
+                  1. Account &amp; Contact
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      !manualForm.businessName.trim() ||
+                      !manualForm.contactName.trim() ||
+                      !manualForm.contactEmail.trim()
+                    ) {
+                      toast.error("Fill Hotel Name, Contact Person, and Email first");
+                      return;
+                    }
+                    setManualStep(1);
+                  }}
+                  className={`py-1.5 px-3 rounded-lg transition-colors ${
+                    manualStep === 1
+                      ? "bg-neutral-950 text-white"
+                      : "text-neutral-600 hover:text-neutral-950"
+                  }`}
                 >
-                  {isCreating
-                    ? "Creating Partner..."
-                    : "Create Partner & Send OTP"}
-                </Button>
+                  2. Location &amp; Notes
+                </button>
               </div>
+
+              {manualStep === 0 ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Creates an approved Clerk <code>hotel_partner</code> account
+                    with a dedicated Partner Profile, generates a One-Time
+                    Password, and emails login instructions.
+                  </p>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        Hotel / Business Name *
+                      </label>
+                      <Input
+                        required
+                        value={manualForm.businessName}
+                        onChange={(e) =>
+                          setManualForm((p) => ({
+                            ...p,
+                            businessName: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. Ocean Breeze Resort"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        Contact Person Name *
+                      </label>
+                      <Input
+                        required
+                        value={manualForm.contactName}
+                        onChange={(e) =>
+                          setManualForm((p) => ({
+                            ...p,
+                            contactName: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. Nimal Perera"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        Partner Email (Receives OTP) *
+                      </label>
+                      <Input
+                        required
+                        type="email"
+                        value={manualForm.contactEmail}
+                        onChange={(e) =>
+                          setManualForm((p) => ({
+                            ...p,
+                            contactEmail: e.target.value,
+                          }))
+                        }
+                        placeholder="manager@hotel.com"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        Username (Optional)
+                      </label>
+                      <Input
+                        value={manualForm.username}
+                        onChange={(e) =>
+                          setManualForm((p) => ({
+                            ...p,
+                            username: e.target.value,
+                          }))
+                        }
+                        placeholder="Auto-generated if empty"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setCreateOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          !manualForm.businessName.trim() ||
+                          !manualForm.contactName.trim() ||
+                          !manualForm.contactEmail.trim()
+                        ) {
+                          toast.error(
+                            "Please enter Hotel Name, Contact Person, and Partner Email"
+                          );
+                          return;
+                        }
+                        setManualStep(1);
+                      }}
+                      className="bg-neutral-950 hover:bg-neutral-800 text-white"
+                    >
+                      Next Step →
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        Phone
+                      </label>
+                      <Input
+                        value={manualForm.contactPhone}
+                        onChange={(e) =>
+                          setManualForm((p) => ({
+                            ...p,
+                            contactPhone: e.target.value,
+                          }))
+                        }
+                        placeholder="+94112345678"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        Internal Admin WhatsApp
+                      </label>
+                      <Input
+                        value={manualForm.whatsappNumber}
+                        onChange={(e) =>
+                          setManualForm((p) => ({
+                            ...p,
+                            whatsappNumber: e.target.value,
+                          }))
+                        }
+                        placeholder="+94771234567"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        City
+                      </label>
+                      <Input
+                        value={manualForm.city}
+                        onChange={(e) =>
+                          setManualForm((p) => ({ ...p, city: e.target.value }))
+                        }
+                        placeholder="Galle"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold block mb-1">
+                        Country
+                      </label>
+                      <Input
+                        value={manualForm.country}
+                        onChange={(e) =>
+                          setManualForm((p) => ({
+                            ...p,
+                            country: e.target.value,
+                          }))
+                        }
+                        placeholder="Sri Lanka"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold block mb-1">
+                      Internal Notes (Optional)
+                    </label>
+                    <Textarea
+                      rows={2}
+                      value={manualForm.notes}
+                      onChange={(e) =>
+                        setManualForm((p) => ({ ...p, notes: e.target.value }))
+                      }
+                      placeholder="Contract terms or property onboarding notes..."
+                    />
+                  </div>
+
+                  <div className="flex justify-between gap-2 pt-2 border-t">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setManualStep(0)}
+                    >
+                      ← Back
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={isCreating}
+                      className="bg-neutral-950 hover:bg-neutral-800 text-white"
+                    >
+                      {isCreating
+                        ? "Creating Partner..."
+                        : "Create Partner & Send OTP"}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </form>
           )}
         </DialogContent>
       </Dialog>
+      {/* Reject Application / Revoke Partner Access Modal */}
+      <ActionPromptDialog
+        open={Boolean(partnerActionModal)}
+        onOpenChange={(open) => !open && setPartnerActionModal(null)}
+        title={
+          partnerActionModal?.type === "revoke"
+            ? `Revoke Partner Access — ${partnerActionModal?.app?.businessName || ""}`
+            : `Reject Application — ${partnerActionModal?.app?.businessName || ""}`
+        }
+        description={
+          partnerActionModal?.type === "revoke"
+            ? "Revoking access downgrades this partner account and suspends their property listings so no new bookings can be placed."
+            : "An update email will be sent to the applicant so they can revise and re-submit."
+        }
+        tone="danger"
+        inputType="textarea"
+        inputLabel="Reason (Optional)"
+        inputPlaceholder={
+          partnerActionModal?.type === "revoke"
+            ? "e.g. Partnership ended or policy violation..."
+            : "e.g. Missing business registration details..."
+        }
+        initialValue=""
+        required={false}
+        confirmLabel={
+          partnerActionModal?.type === "revoke"
+            ? "Revoke Partner Access"
+            : "Reject Application"
+        }
+        isSubmitting={isReviewing || isRevoking}
+        onConfirm={(reason) =>
+          partnerActionModal.type === "revoke"
+            ? executeRevoke(partnerActionModal.app, reason)
+            : executeReview(partnerActionModal.app, "rejected", reason)
+        }
+      />
     </>
   );
 }

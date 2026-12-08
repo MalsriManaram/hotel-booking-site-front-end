@@ -14,7 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { useCurrency } from "@/lib/currency";
-import { KpiRowSkeleton } from "@/components/common/skeletons";
+import { PortalOverviewSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -158,7 +158,7 @@ const AdminOverviewPanel = ({
     <div className="space-y-6">
       {/* Asymmetric 12-Column Executive Deck */}
       {loadingStats ? (
-        <KpiRowSkeleton count={4} />
+        <PortalOverviewSkeleton theme="admin" />
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Hero Financial Ledger Card (7 cols) */}
@@ -191,7 +191,7 @@ const AdminOverviewPanel = ({
                 className="bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl gap-1.5 shrink-0"
               >
                 <Landmark className="h-3.5 w-3.5" />
-                Bank &amp; Payouts
+                Hotel Payouts
               </Button>
             </div>
 

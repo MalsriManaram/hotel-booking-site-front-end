@@ -6,7 +6,7 @@ const PartnerProtectedLayout = () => {
   const { user, isLoaded } = useUser();
 
   if (!isLoaded) {
-    return <DashboardShellSkeleton />;
+    return <DashboardShellSkeleton theme="partner" />;
   }
 
   const role = user?.publicMetadata?.role;

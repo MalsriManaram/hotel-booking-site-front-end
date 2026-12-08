@@ -1,5 +1,6 @@
 export {
   KpiRowSkeleton,
+  PortalOverviewSkeleton,
   CardsGridSkeleton,
   BookingListSkeleton,
   TableSkeleton,

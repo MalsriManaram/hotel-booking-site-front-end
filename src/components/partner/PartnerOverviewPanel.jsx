@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useCurrency } from "@/lib/currency";
-import { KpiRowSkeleton } from "@/components/common/skeletons";
+import { PortalOverviewSkeleton } from "@/components/common/skeletons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -94,7 +94,7 @@ const PartnerOverviewPanel = ({
       label: "Payout Bank Account Configured",
       done: !missingBankDetails && Boolean(partnerProfile?.payoutBankDetails?.accountNumber),
       cta: "Add Bank Details",
-      action: () => onNavigate("account"),
+      action: () => onNavigate("bank"),
     },
     {
       id: "property",
@@ -174,7 +174,7 @@ const PartnerOverviewPanel = ({
 
       {/* Asymmetric 12-Column Hospitality Performance Deck */}
       {loadingStats ? (
-        <KpiRowSkeleton count={4} />
+        <PortalOverviewSkeleton theme="partner" />
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Hero Net Payout Ledger Card (7 cols) */}
@@ -360,7 +360,7 @@ const PartnerOverviewPanel = ({
 
             <button
               type="button"
-              onClick={() => onNavigate("account")}
+              onClick={() => onNavigate("bank")}
               className="text-left rounded-2xl bg-white border border-neutral-200/90 p-5 hover:border-emerald-400 hover:shadow-sm transition-all flex flex-col justify-between"
             >
               <div className="flex items-center justify-between">

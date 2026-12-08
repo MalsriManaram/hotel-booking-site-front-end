@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Tag,
   Users,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -26,6 +27,7 @@ import AdminBookingsManager from "@/components/admin/AdminBookingsManager";
 import AdminHotelsManager from "@/components/admin/AdminHotelsManager";
 import AdminPartnersManager from "@/components/admin/AdminPartnersManager";
 import AdminFinanceManager from "@/components/admin/AdminFinanceManager";
+import AdminBankSettingsManager from "@/components/admin/AdminBankSettingsManager";
 import AdminOffersManager from "@/components/admin/AdminOffersManager";
 import AdminDestinationsManager from "@/components/admin/AdminDestinationsManager";
 import AdminFaqsManager from "@/components/admin/AdminFaqsManager";
@@ -56,9 +58,14 @@ const SECTION_META = {
       "Add hotel partners manually with one-time passwords or review submitted Partner Acceptance Forms.",
   },
   finance: {
-    title: "Bank Account & Hotel Payouts",
+    title: "Hotel Partner Payouts",
     subtitle:
-      "Configure StayLux's official receiving bank account, commission rules, and settle partner net payouts.",
+      "Track 24-hour partner payout dispatch balances, per-hotel commissions, and itemized settlement transfers.",
+  },
+  "bank-settings": {
+    title: "Bank Details & Payout Policy",
+    subtitle:
+      "Configure StayLux's official receiving bank account, default commission %, hold window, and 24-hour payout SLA.",
   },
   offers: {
     title: "Offers & Promotional Codes",
@@ -198,14 +205,19 @@ const AdminDashboardPage = () => {
       items: [
         {
           id: "finance",
-          label: "Bank & Payouts",
-          icon: Landmark,
+          label: "Hotel Payouts",
+          icon: Wallet,
           badge:
             overduePayoutCount > 0
               ? `${overduePayoutCount} overdue`
               : undefined,
           badgeTone: "red",
           alertDot: overduePayoutCount > 0,
+        },
+        {
+          id: "bank-settings",
+          label: "Bank Details",
+          icon: Landmark,
         },
       ],
     },
@@ -281,7 +293,12 @@ const AdminDashboardPage = () => {
       )}
       {activeTab === "hotels" && <AdminHotelsManager />}
       {activeTab === "partners" && <AdminPartnersManager />}
-      {activeTab === "finance" && <AdminFinanceManager />}
+      {activeTab === "finance" && (
+        <AdminFinanceManager
+          onOpenBankSettings={() => setActiveTab("bank-settings")}
+        />
+      )}
+      {activeTab === "bank-settings" && <AdminBankSettingsManager />}
       {activeTab === "offers" && <AdminOffersManager />}
       {activeTab === "destinations" && <AdminDestinationsManager />}
       {activeTab === "faqs" && <AdminFaqsManager />}

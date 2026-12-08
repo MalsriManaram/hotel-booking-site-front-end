@@ -11,6 +11,7 @@ import {
   FilamentBadge,
   FilamentTable,
 } from "@/components/portal/FilamentTable";
+import ActionPromptDialog from "@/components/portal/ActionPromptDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,18 +41,21 @@ export default function PartnerFinanceManager() {
     useSendPartnerPayoutReminderMutation();
   const [ledgerFilter, setLedgerFilter] = useState("ALL");
   const [ledgerSearch, setLedgerSearch] = useState("");
+  const [reminderRow, setReminderRow] = useState(null);
 
-  const handleSendReminder = async (row) => {
-    const note = window.prompt(
-      `Optional note to StayLux Admin regarding your ${row.payoutStatus.toLowerCase()} payout for ${row.bookingRef} (${formatPrice(
-        row.hotelNetAmount
-      )}):`,
-      `Please transfer net payout for ${row.bookingRef} to our registered bank account.`
-    );
-    if (note === null) return;
+  const handleSendReminder = (row) => {
+    setReminderRow(row);
+  };
+
+  const handleConfirmReminder = async (note) => {
+    if (!reminderRow) return;
     try {
-      const res = await sendReminder({ id: row._id, note }).unwrap();
+      const res = await sendReminder({
+        id: reminderRow._id,
+        note: note.trim(),
+      }).unwrap();
       toast.success(res.message || "Payout reminder sent to StayLux Admin");
+      setReminderRow(null);
     } catch (err) {
       toast.error(err?.data?.message || "Could not send reminder");
     }
@@ -189,60 +193,61 @@ export default function PartnerFinanceManager() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="rounded-2xl">
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <Card className="rounded-xl border-neutral-200/90 shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500">
               Your Net Hotel Earnings
             </p>
-            <p className="text-2xl font-bold mt-1 text-emerald-700">
+            <p className="text-2xl font-bold mt-1 text-emerald-700 tabular-nums">
               {formatPrice(totals.netHotelEarnings || 0)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Gross: {formatPrice(totals.grossRevenue || 0)} • Cut:{" "}
+            <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
+              Gross: {formatPrice(totals.grossRevenue || 0)} · Cut:{" "}
               {formatPrice(totals.totalCommissionDeducted || 0)}
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl">
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground">
+        <Card className="rounded-xl border-neutral-200/90 shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500">
               Held in Escrow
             </p>
-            <p className="text-2xl font-bold mt-1 text-blue-700">
+            <p className="text-2xl font-bold mt-1 text-sky-700 tabular-nums">
               {formatPrice(totals.payoutEscrowHeld || 0)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Releases after {policy.freeCancellationDays ?? 7}-day refund
-              cutoff
+            <p className="text-[11px] text-neutral-500 mt-0.5">
+              {policy.payoutReleaseRule === "within_24h"
+                ? "Releases immediately after verification"
+                : `Releases after ${policy.freeCancellationDays ?? 7}-day cutoff`}
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl">
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground">
+        <Card className="rounded-xl border-neutral-200/90 shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500">
               Payable &amp; Overdue Now
             </p>
-            <p className="text-2xl font-bold mt-1 text-amber-700">
+            <p className="text-2xl font-bold mt-1 text-amber-700 tabular-nums">
               {formatPrice(
                 (totals.payoutPayable || 0) + (totals.payoutOverdue || 0)
               )}
             </p>
-            <p className="text-[11px] text-red-700 font-semibold">
+            <p className="text-[11px] text-red-700 font-semibold mt-0.5 tabular-nums">
               Overdue: {formatPrice(totals.payoutOverdue || 0)}
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl">
-          <CardContent className="p-5">
-            <p className="text-xs uppercase font-semibold text-muted-foreground">
+        <Card className="rounded-xl border-neutral-200/90 shadow-xs">
+          <CardContent className="p-4">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-neutral-500">
               Transferred to Your Bank
             </p>
-            <p className="text-2xl font-bold mt-1">
+            <p className="text-2xl font-bold mt-1 tabular-nums">
               {formatPrice(totals.payoutPaidToHotel || 0)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              SLA: within {policy.payoutGraceDays ?? 3} days of release
+            <p className="text-[11px] text-neutral-500 mt-0.5">
+              Admin SLA: every {policy.payoutCycleHours ?? 24} hours
             </p>
           </CardContent>
         </Card>
@@ -287,7 +292,7 @@ export default function PartnerFinanceManager() {
                     </p>
                   ) : (
                     <p className="text-[11px] text-amber-700">
-                      Add your payout bank account in Profile &amp; Bank Details.
+                      Add your payout bank account in Payout Bank Details.
                     </p>
                   )}
                 </div>
@@ -381,23 +386,53 @@ export default function PartnerFinanceManager() {
               )}
             </td>
             <td className="px-4 py-3.5 text-right whitespace-nowrap">
-              {["Payable", "Overdue"].includes(row.payoutStatus) && (
-                <Button
-                  size="sm"
-                  variant={
-                    row.payoutStatus === "Overdue" ? "destructive" : "outline"
-                  }
-                  disabled={isSendingReminder}
-                  onClick={() => handleSendReminder(row)}
-                  className="h-7 px-2.5 text-[11px] rounded-md gap-1"
-                >
-                  <Bell className="h-3 w-3" />
-                  Send Reminder
-                </Button>
-              )}
+              {["Payable", "Overdue"].includes(row.payoutStatus) &&
+                Number(row.hotelNetAmount) > 0 &&
+                Number(row.finalAmount) > 0 && (
+                  <Button
+                    size="sm"
+                    variant={
+                      row.payoutStatus === "Overdue" ? "destructive" : "outline"
+                    }
+                    disabled={isSendingReminder}
+                    onClick={() => handleSendReminder(row)}
+                    className="h-7 px-2.5 text-[11px] rounded-md gap-1"
+                  >
+                    <Bell className="h-3 w-3" />
+                    Send Reminder
+                  </Button>
+                )}
             </td>
           </>
         )}
+      />
+
+      <ActionPromptDialog
+        open={Boolean(reminderRow)}
+        onOpenChange={(open) => !open && setReminderRow(null)}
+        title={`Send Payout Reminder — ${reminderRow?.bookingRef || ""}`}
+        description={
+          reminderRow
+            ? `Log an official payout reminder to StayLux Admin regarding your ${reminderRow.payoutStatus
+                ?.toLowerCase()
+                .replace(/_/g, " ")} net payout of ${formatPrice(
+                reminderRow.hotelNetAmount || 0
+              )}.`
+            : ""
+        }
+        tone={reminderRow?.payoutStatus === "Overdue" ? "danger" : "warning"}
+        inputType="textarea"
+        inputLabel="Note to StayLux Finance Admin (Optional)"
+        inputPlaceholder="Add a message or bank transfer reference note..."
+        initialValue={
+          reminderRow
+            ? `Please transfer net payout for ${reminderRow.bookingRef} to our registered bank account.`
+            : ""
+        }
+        required={false}
+        confirmLabel="Send Reminder to Admin"
+        isSubmitting={isSendingReminder}
+        onConfirm={handleConfirmReminder}
       />
     </div>
   );

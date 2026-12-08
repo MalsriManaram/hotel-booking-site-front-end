@@ -3,7 +3,16 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BedDouble,
+  Building2,
+  Check,
+  Image as ImageIcon,
+  MapPin,
+  ShieldCheck,
+} from "lucide-react";
 import {
   useCreateHotelMutation,
   useUpdateHotelMutation,
@@ -17,7 +26,9 @@ import {
   hasValidCoordinates,
 } from "@/components/common/InteractiveMap";
 import GalleryUploader from "./GalleryUploader";
-import RoomCategoriesEditor, { ROOM_TYPE_OPTIONS } from "./RoomCategoriesEditor";
+import RoomCategoriesEditor, {
+  ROOM_TYPE_OPTIONS,
+} from "./RoomCategoriesEditor";
 import LocationPickerSection from "./LocationPickerSection";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,6 +68,13 @@ const SUGGESTED_TAGS = [
   "Heritage Boutique",
 ];
 
+const WIZARD_STEPS = [
+  { id: 0, title: "Basics & Policies", icon: Building2 },
+  { id: 1, title: "Photos & Tags", icon: ImageIcon },
+  { id: 2, title: "Rooms & Rates", icon: BedDouble },
+  { id: 3, title: "Map & Payout", icon: MapPin },
+];
+
 const formSchema = z.object({
   name: z.string().min(1, { message: "Hotel name is required" }),
   location: z.string().min(1, { message: "Location is required" }),
@@ -83,14 +101,21 @@ const formSchema = z.object({
 const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   const isEditMode = Boolean(initialData?._id);
   const isPartnerMode = mode === "partner";
-  const [createHotel, { isLoading: isCreatingAdmin }] = useCreateHotelMutation();
-  const [updateHotel, { isLoading: isUpdatingAdmin }] = useUpdateHotelMutation();
+  const [step, setStep] = useState(0);
+
+  const [createHotel, { isLoading: isCreatingAdmin }] =
+    useCreateHotelMutation();
+  const [updateHotel, { isLoading: isUpdatingAdmin }] =
+    useUpdateHotelMutation();
   const [createPartnerHotel, { isLoading: isCreatingPartner }] =
     useCreatePartnerHotelMutation();
   const [updatePartnerHotel, { isLoading: isUpdatingPartner }] =
     useUpdatePartnerHotelMutation();
   const isSaving =
-    isCreatingAdmin || isUpdatingAdmin || isCreatingPartner || isUpdatingPartner;
+    isCreatingAdmin ||
+    isUpdatingAdmin ||
+    isCreatingPartner ||
+    isUpdatingPartner;
 
   const [previewSrc, setPreviewSrc] = useState(initialData?.image || "");
   const [selectedAmenities, setSelectedAmenities] = useState(
@@ -141,10 +166,14 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
   });
 
   const [latInput, setLatInput] = useState(
-    initialData?.coordinates?.lat != null ? String(initialData.coordinates.lat) : ""
+    initialData?.coordinates?.lat != null
+      ? String(initialData.coordinates.lat)
+      : ""
   );
   const [lngInput, setLngInput] = useState(
-    initialData?.coordinates?.lng != null ? String(initialData.coordinates.lng) : ""
+    initialData?.coordinates?.lng != null
+      ? String(initialData.coordinates.lng)
+      : ""
   );
   const [mapLinkInput, setMapLinkInput] = useState("");
   const [isLocating, setIsLocating] = useState(false);
@@ -171,7 +200,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     mode: "onTouched",
   });
 
-  const { setValue, watch, reset } = form;
+  const { setValue, watch, reset, trigger } = form;
   const watchedImage = watch("image");
   const watchedLocation = watch("location");
   const watchedName = watch("name");
@@ -181,7 +210,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       setPreviewSrc("");
       return;
     }
-    setPreviewSrc(/^data:|^https?:\/\//i.test(watchedImage) ? watchedImage : "");
+    setPreviewSrc(/^data:|^https?:\/\/|^\//i.test(watchedImage) ? watchedImage : "");
   }, [watchedImage]);
 
   const startingPrice = useMemo(() => {
@@ -344,6 +373,49 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     toast.success(`Extracted map coordinates: ${coords.lat}, ${coords.lng}`);
   };
 
+  const validateCurrentStep = async (currentStep) => {
+    if (currentStep === 0) {
+      return await trigger(["name", "location", "description"]);
+    }
+    if (currentStep === 1) {
+      return await trigger(["image"]);
+    }
+    if (currentStep === 2) {
+      const invalidRoom = roomCategories.find(
+        (r) => !r.name.trim() || !Number.isFinite(Number(r.price)) || Number(r.price) < 1
+      );
+      if (roomCategories.length === 0 || invalidRoom) {
+        toast.error(
+          "Please provide a valid name and price ($1+) for every room category"
+        );
+        return false;
+      }
+      const namesLower = roomCategories.map((r) => r.name.trim().toLowerCase());
+      if (new Set(namesLower).size !== namesLower.length) {
+        toast.error("Give each room category a distinct name");
+        return false;
+      }
+      return true;
+    }
+    return true;
+  };
+
+  const handleNextStep = async () => {
+    const ok = await validateCurrentStep(step);
+    if (ok) {
+      setStep((s) => Math.min(WIZARD_STEPS.length - 1, s + 1));
+    }
+  };
+
+  const handleJumpStep = async (targetStep) => {
+    if (targetStep <= step || isEditMode) {
+      setStep(targetStep);
+      return;
+    }
+    const ok = await validateCurrentStep(step);
+    if (ok) setStep(targetStep);
+  };
+
   const onSubmit = async (values) => {
     const normalizedRooms = roomCategories.map((r) => ({
       ...(r.roomKey ? { roomKey: r.roomKey } : {}),
@@ -360,6 +432,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
       (r) => !r.name || !Number.isFinite(r.price) || r.price < 1
     );
     if (normalizedRooms.length === 0 || invalidRoom) {
+      setStep(2);
       toast.error(
         "Please provide a valid name and price ($1+) for every room category"
       );
@@ -368,6 +441,7 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
 
     const namesLower = normalizedRooms.map((r) => r.name.toLowerCase());
     if (new Set(namesLower).size !== namesLower.length) {
+      setStep(2);
       toast.error(
         "Give each room category a distinct name (e.g. 'Deluxe Ocean View' & 'Deluxe Garden View')"
       );
@@ -417,7 +491,10 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
     try {
       if (isEditMode) {
         if (isPartnerMode) {
-          await updatePartnerHotel({ id: initialData._id, ...payload }).unwrap();
+          await updatePartnerHotel({
+            id: initialData._id,
+            ...payload,
+          }).unwrap();
           toast.success(
             "Hotel details updated & submitted for StayLux Admin verification!",
             { id: toastId }
@@ -435,7 +512,9 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
           );
         } else {
           await createHotel(payload).unwrap();
-          toast.success("Hotel created & indexed for AI search", { id: toastId });
+          toast.success("Hotel created & indexed for AI search", {
+            id: toastId,
+          });
         }
         reset();
         setPreviewSrc("");
@@ -444,41 +523,101 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
         setSelectedTags([]);
         setLatInput("");
         setLngInput("");
+        setStep(0);
       }
       if (onSuccess) onSuccess();
     } catch (err) {
-      toast.error(err?.data?.message || "Failed to save hotel", { id: toastId });
+      toast.error(err?.data?.message || "Failed to save hotel", {
+        id: toastId,
+      });
     }
   };
 
+  const handleFormError = (errors) => {
+    if (errors.name || errors.location || errors.description) {
+      setStep(0);
+    } else if (errors.image) {
+      setStep(1);
+    } else {
+      setStep(3);
+    }
+    toast.error("Please complete the highlighted required fields.");
+  };
+
   return (
-    <div className="py-2">
+    <div className="space-y-4">
       {isPartnerMode && (
-        <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 flex items-start gap-2.5 text-xs text-amber-950">
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 flex items-start gap-2.5 text-xs text-amber-950">
           <ShieldCheck className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             <strong>Admin Verification Notice:</strong> Submitting a new hotel
             or editing property details sends your listing for StayLux Admin
-            verification before going live. Need to change room counts or
-            block dates? Use the{" "}
-            <strong>Room Availability (Instant)</strong> tab — room availability
-            updates apply immediately without waiting for approval.
+            verification before going live. Room availability updates in the{" "}
+            <strong>Room Availability</strong> tab apply immediately without
+            waiting.
           </p>
         </div>
       )}
+
+      {/* Filament-Style 4-Step Wizard Stepper */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 rounded-xl bg-neutral-100/90 border border-neutral-200/80">
+        {WIZARD_STEPS.map((s) => {
+          const Icon = s.icon;
+          const isActive = step === s.id;
+          const isCompleted = step > s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => handleJumpStep(s.id)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-all ${
+                isActive
+                  ? "bg-neutral-950 text-white shadow-xs"
+                  : isCompleted
+                  ? "bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-50/50"
+                  : "text-neutral-600 hover:bg-white/70 hover:text-neutral-950"
+              }`}
+            >
+              <span
+                className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                  isActive
+                    ? "bg-amber-400 text-neutral-950"
+                    : isCompleted
+                    ? "bg-emerald-600 text-white"
+                    : "bg-neutral-200 text-neutral-700"
+                }`}
+              >
+                {isCompleted ? <Check className="h-3 w-3" /> : s.id + 1}
+              </span>
+              <span className="min-w-0 flex items-center gap-1 text-xs font-semibold truncate">
+                <Icon className="h-3.5 w-3.5 shrink-0 hidden md:inline opacity-75" />
+                <span className="truncate">{s.title}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          <div className="grid gap-6 md:grid-cols-2">
-            {/* Left Column: Basic Details, Direct Contact, Policies & Amenities */}
-            <div className="space-y-4">
+        <form
+          onSubmit={form.handleSubmit(onSubmit, handleFormError)}
+          className="space-y-5"
+        >
+          {/* STEP 1: Basics & Policies */}
+          <div className={step === 0 ? "space-y-4" : "hidden"}>
+            <div className="grid sm:grid-cols-2 gap-4">
               <FormField
                 control={form.control}
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Hotel Name</FormLabel>
+                    <FormLabel>Hotel Name *</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g. Cinnamon Grand Luxe" {...field} />
+                      <Input
+                        placeholder="e.g. Cinnamon Grand Luxe"
+                        className="bg-white"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -490,25 +629,11 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                 name="location"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Location (City, Country)</FormLabel>
+                    <FormLabel>Location (City, Country) *</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g. Colombo, Sri Lanka" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="description"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Description</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        rows={4}
-                        placeholder="Describe the atmosphere, views, nearby attractions, and signature experiences..."
+                      <Input
+                        placeholder="e.g. Colombo, Sri Lanka"
+                        className="bg-white"
                         {...field}
                       />
                     </FormControl>
@@ -516,254 +641,126 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
                   </FormItem>
                 )}
               />
-
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                    Internal Admin Contact &amp; Payout Bank Account
-                  </p>
-                  <p className="text-[11px] text-emerald-900/80">
-                    Strictly private — never displayed to guests. Used only by
-                    StayLux Admin to send booking alerts, cancellation notices,
-                    and wire your net payouts.
-                  </p>
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <FormField
-                    control={form.control}
-                    name="contactEmail"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs">
-                          Internal Notifications Email
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            type="email"
-                            placeholder="reservations@hotel.com"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="contactPhone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs">
-                          Internal Admin Phone / WhatsApp
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="+94112345678" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3 pt-1 border-t border-emerald-200/70">
-                  <FormField
-                    control={form.control}
-                    name="payoutBankName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs">
-                          Payout Bank Name
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g. Commercial Bank" {...field} />
-                        </FormControl>
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="payoutBranchName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs">Branch</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g. Galle Fort" {...field} />
-                        </FormControl>
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="payoutAccountName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs">
-                          Account Holder Name
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="Registered hotel account name"
-                            {...field}
-                          />
-                        </FormControl>
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="payoutAccountNumber"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-xs">
-                          Bank Account Number
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g. 1000-2345-6789" {...field} />
-                        </FormControl>
-                      </FormItem>
-                    )}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <FormField
-                  control={form.control}
-                  name="checkIn"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Check-In</FormLabel>
-                      <FormControl>
-                        <Input placeholder="14:00" {...field} />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="checkOut"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Check-Out</FormLabel>
-                      <FormControl>
-                        <Input placeholder="11:00" {...field} />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="freeCancellationHours"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Free Cancel (hrs)</FormLabel>
-                      <FormControl>
-                        <Input type="number" min="0" {...field} />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div>
-                <FormLabel className="block mb-2">Amenities</FormLabel>
-                <div className="flex flex-wrap gap-1.5">
-                  {Array.from(
-                    new Set([...AVAILABLE_AMENITIES, ...selectedAmenities])
-                  ).map((am) => {
-                    const selected = selectedAmenities.includes(am);
-                    return (
-                      <button
-                        key={am}
-                        type="button"
-                        onClick={() => toggleAmenity(am)}
-                        className={`text-xs px-2.5 py-1.5 rounded-full border transition-colors ${
-                          selected
-                            ? "bg-neutral-950 text-white border-neutral-950"
-                            : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
-                        }`}
-                      >
-                        {selected ? `✓ ${am}` : am}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex gap-2 mt-2">
-                  <Input
-                    value={customAmenityInput}
-                    onChange={(e) => setCustomAmenityInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addCustomAmenity();
-                      }
-                    }}
-                    placeholder="Add custom amenity (e.g. Butler Service)..."
-                    className="h-8 text-xs"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={addCustomAmenity}
-                    className="h-8 text-xs shrink-0"
-                  >
-                    Add
-                  </Button>
-                </div>
-              </div>
-
-              <div>
-                <FormLabel className="block mb-2">
-                  Property Highlight Tags (displayed on cards &amp; banner)
-                </FormLabel>
-                <div className="flex flex-wrap gap-1.5">
-                  {Array.from(new Set([...SUGGESTED_TAGS, ...selectedTags])).map(
-                    (tag) => {
-                      const selected = selectedTags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => toggleTag(tag)}
-                          className={`text-xs px-2.5 py-1.5 rounded-full border transition-colors ${
-                            selected
-                              ? "bg-amber-500 text-neutral-950 border-amber-500 font-semibold"
-                              : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
-                          }`}
-                        >
-                          {selected ? `✓ ${tag}` : tag}
-                        </button>
-                      );
-                    }
-                  )}
-                </div>
-                <div className="flex gap-2 mt-2">
-                  <Input
-                    value={customTagInput}
-                    onChange={(e) => setCustomTagInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addCustomTag();
-                      }
-                    }}
-                    placeholder="Add custom tag (e.g. Tea Country Escape)..."
-                    className="h-8 text-xs"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={addCustomTag}
-                    className="h-8 text-xs shrink-0"
-                  >
-                    Add
-                  </Button>
-                </div>
-              </div>
             </div>
 
-            {/* Right Column: Cover Image & Gallery */}
+            <FormField
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Property Description *</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      rows={4}
+                      placeholder="Describe the atmosphere, views, nearby attractions, and signature experiences..."
+                      className="bg-white"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5">
+              <FormField
+                control={form.control}
+                name="checkIn"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-xs">Check-In Time</FormLabel>
+                    <FormControl>
+                      <Input placeholder="14:00" className="bg-white h-9" {...field} />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="checkOut"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-xs">Check-Out Time</FormLabel>
+                    <FormControl>
+                      <Input placeholder="11:00" className="bg-white h-9" {...field} />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="freeCancellationHours"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-xs">
+                      Property Notice Window (hrs)
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min="0"
+                        className="bg-white h-9"
+                        {...field}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-2.5">
+              <FormLabel className="block text-xs font-semibold text-neutral-900">
+                Amenities
+              </FormLabel>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from(
+                  new Set([...AVAILABLE_AMENITIES, ...selectedAmenities])
+                ).map((am) => {
+                  const selected = selectedAmenities.includes(am);
+                  return (
+                    <button
+                      key={am}
+                      type="button"
+                      onClick={() => toggleAmenity(am)}
+                      className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors ${
+                        selected
+                          ? "bg-neutral-950 text-white border-neutral-950"
+                          : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
+                      }`}
+                    >
+                      {selected ? `✓ ${am}` : am}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Input
+                  value={customAmenityInput}
+                  onChange={(e) => setCustomAmenityInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addCustomAmenity();
+                    }
+                  }}
+                  placeholder="Add custom amenity (e.g. Butler Service)..."
+                  className="h-8 text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={addCustomAmenity}
+                  className="h-8 text-xs shrink-0"
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* STEP 2: Photos & Highlight Tags */}
+          <div className={step === 1 ? "space-y-4" : "hidden"}>
             <GalleryUploader
               control={form.control}
               previewSrc={previewSrc}
@@ -774,43 +771,308 @@ const CreateHotelForm = ({ initialData = null, mode = "admin", onSuccess }) => {
               setExtraImageInput={setExtraImageInput}
               onAddExtraImage={addExtraImage}
             />
+
+            <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-2.5">
+              <FormLabel className="block text-xs font-semibold text-neutral-900">
+                Property Highlight Tags (displayed on cards &amp; banner)
+              </FormLabel>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from(
+                  new Set([...SUGGESTED_TAGS, ...selectedTags])
+                ).map((tag) => {
+                  const selected = selectedTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleTag(tag)}
+                      className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors ${
+                        selected
+                          ? "bg-amber-500 text-neutral-950 border-amber-500 font-semibold"
+                          : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
+                      }`}
+                    >
+                      {selected ? `✓ ${tag}` : tag}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Input
+                  value={customTagInput}
+                  onChange={(e) => setCustomTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addCustomTag();
+                    }
+                  }}
+                  placeholder="Add custom tag (e.g. Tea Country Escape)..."
+                  className="h-8 text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={addCustomTag}
+                  className="h-8 text-xs shrink-0"
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
           </div>
 
-          <RoomCategoriesEditor
-            roomCategories={roomCategories}
-            startingPrice={startingPrice}
-            onAdd={addRoomCategory}
-            onUpdate={updateRoomCategory}
-            onRemove={removeRoomCategory}
-          />
+          {/* STEP 3: Room Categories & Rates */}
+          <div className={step === 2 ? "space-y-4" : "hidden"}>
+            <RoomCategoriesEditor
+              roomCategories={roomCategories}
+              startingPrice={startingPrice}
+              onAdd={addRoomCategory}
+              onUpdate={updateRoomCategory}
+              onRemove={removeRoomCategory}
+            />
+          </div>
 
-          <LocationPickerSection
-            latInput={latInput}
-            setLatInput={setLatInput}
-            lngInput={lngInput}
-            setLngInput={setLngInput}
-            mapLinkInput={mapLinkInput}
-            setMapLinkInput={setMapLinkInput}
-            liveCoordinates={liveCoordinates}
-            watchedLocation={watchedLocation}
-            watchedName={watchedName}
-            isLocating={isLocating}
-            onLocateFromAddress={handleLocateFromAddress}
-            onApplyMapLink={handleApplyMapLink}
-          />
+          {/* STEP 4: Map Location, Internal Contact & Payout Bank */}
+          <div className={step === 3 ? "space-y-4" : "hidden"}>
+            <LocationPickerSection
+              latInput={latInput}
+              setLatInput={setLatInput}
+              lngInput={lngInput}
+              setLngInput={setLngInput}
+              mapLinkInput={mapLinkInput}
+              setMapLinkInput={setMapLinkInput}
+              liveCoordinates={liveCoordinates}
+              watchedLocation={watchedLocation}
+              watchedName={watchedName}
+              isLocating={isLocating}
+              onLocateFromAddress={handleLocateFromAddress}
+              onApplyMapLink={handleApplyMapLink}
+            />
 
-          <div className="flex justify-end pt-2">
-            <Button type="submit" disabled={isSaving} className="px-7">
-              {isSaving
-                ? "Saving..."
-                : isPartnerMode
-                ? isEditMode
-                  ? "Save & Submit for Verification"
-                  : "Submit Property for Verification"
-                : isEditMode
-                ? "Save Hotel Changes"
-                : "Create Hotel"}
-            </Button>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3.5">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                  Internal Admin Contact &amp; Payout Bank Account
+                </p>
+                <p className="text-[11px] text-emerald-900/80 mt-0.5">
+                  Strictly private — never displayed to guests. Used by StayLux
+                  Admin for booking alerts, cancellation notices, and 24-hour
+                  net payouts.
+                </p>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <FormField
+                  control={form.control}
+                  name="contactEmail"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">
+                        Internal Notifications Email
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          type="email"
+                          placeholder="reservations@hotel.com"
+                          className="bg-white h-9 text-xs"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="contactPhone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">Internal Phone</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="+94112345678"
+                          className="bg-white h-9 text-xs"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="whatsappNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">
+                        Internal WhatsApp
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="+94771234567"
+                          className="bg-white h-9 text-xs"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-emerald-200/70">
+                <FormField
+                  control={form.control}
+                  name="payoutBankName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">
+                        Payout Bank Name
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="e.g. Commercial Bank"
+                          className="bg-white h-9 text-xs"
+                          {...field}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="payoutBranchName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">Branch</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="e.g. Galle Fort"
+                          className="bg-white h-9 text-xs"
+                          {...field}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="payoutSwiftCode"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">
+                        SWIFT / BIC Code
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="e.g. CCEYLKLX"
+                          className="bg-white h-9 text-xs"
+                          {...field}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="payoutAccountName"
+                  render={({ field }) => (
+                    <FormItem className="sm:col-span-2">
+                      <FormLabel className="text-xs">
+                        Account Holder Name
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="Registered hotel business account name"
+                          className="bg-white h-9 text-xs"
+                          {...field}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="payoutAccountNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">
+                        Bank Account Number
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="e.g. 1000-2345-6789"
+                          className="bg-white h-9 text-xs font-mono"
+                          {...field}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Wizard Footer Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-neutral-200">
+            <div className="flex items-center gap-2">
+              {step > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStep((s) => Math.max(0, s - 1))}
+                  className="gap-1.5 rounded-lg"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Previous
+                </Button>
+              )}
+              <span className="text-xs text-neutral-500 tabular-nums">
+                Step {step + 1} of {WIZARD_STEPS.length}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {isEditMode && step < WIZARD_STEPS.length - 1 && (
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={isSaving}
+                  className="rounded-lg text-xs"
+                >
+                  {isSaving ? "Saving..." : "Save Now"}
+                </Button>
+              )}
+
+              {step < WIZARD_STEPS.length - 1 ? (
+                <Button
+                  type="button"
+                  onClick={handleNextStep}
+                  className="gap-1.5 bg-neutral-950 hover:bg-neutral-800 text-white rounded-lg px-5"
+                >
+                  Next Step
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-6 bg-neutral-950 hover:bg-neutral-800 text-white rounded-lg"
+                >
+                  {isSaving
+                    ? "Saving..."
+                    : isPartnerMode
+                    ? isEditMode
+                      ? "Save & Submit for Verification"
+                      : "Submit Property for Verification"
+                    : isEditMode
+                    ? "Save Hotel Changes"
+                    : "Create Hotel"}
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       </Form>
